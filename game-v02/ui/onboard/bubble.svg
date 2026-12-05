@@ -1,0 +1,16 @@
+<svg width="422" height="167" viewBox="0 0 422 167" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<use xlink:href="#stroke0_269_185" fill="#FFF6EB" fill-opacity="0.2"/>
+<mask id="stroke1_269_185" maskUnits="userSpaceOnUse" x="0" y="0" width="422" height="167" fill="black">
+<rect fill="white" width="422" height="167"/>
+<use xlink:href="#stroke0_269_185"/>
+</mask>
+<path d="M420 81.6684C420 132.616 370.541 165 206.67 165C42.7987 165 2 132.616 2 81.6684C2 30.7212 45.6855 2 209.557 2C373.428 2 420 30.7212 420 81.6684Z" stroke-width="4" stroke="url(#paint0_linear_269_185)" stroke-opacity="0.7" mask="url(#stroke1_269_185)"/>
+<defs>
+<linearGradient id="paint0_linear_269_185" x1="43.5691" y1="54.5548" x2="372.461" y2="131.437" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="0.54" stop-color="white" stop-opacity="0"/>
+<stop offset="1" stop-color="white" stop-opacity="0.77"/>
+</linearGradient>
+<path id="stroke0_269_185" d="M420 81.6684C420 132.616 370.541 165 206.67 165C42.7987 165 2 132.616 2 81.6684C2 30.7212 45.6855 2 209.557 2C373.428 2 420 30.7212 420 81.6684Z"/>
+</defs>
+</svg>

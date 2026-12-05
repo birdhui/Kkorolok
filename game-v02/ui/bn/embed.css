@@ -1,0 +1,58 @@
+/* 꼬로록 게임 위에 원본 Glass UI(ui/bn/app.css)를 겹칠 때만 쓰는 덧칠.
+   원본 모양 · 색 · 글꼴 · 효과는 그대로 두고, 배경 사진만 빼고 게임 화면이 비치게 해요. */
+#view{position:fixed;inset:0;z-index:11;pointer-events:none;font-family:"Pretendard",system-ui,-apple-system,sans-serif;color:#fff;
+  -webkit-font-smoothing:antialiased;font-size:16px;line-height:normal;letter-spacing:normal}
+#view #device,#view #screen,#view #stage{pointer-events:none;background:transparent!important}
+body.bare{background:#073847}
+#status{z-index:30}
+body.capture #view{display:none}
+
+/* 배경 사진 · 오프닝 · 몽글이 대화는 게임에서 쓰지 않아요 (빛줄기 · 물속 입자는 게임 쪽에 진짜로 있어요) */
+#view #bgs{display:none}
+#view #s-open{display:none}
+#view #dialog{display:none!important}
+
+/* 게임을 만질 수 있게: HUD 장면은 빈 곳이 손가락을 통과하고, 유리 버튼만 터치를 받아요 */
+#view #s-hud.scene.on,#view #s-hud .frame{pointer-events:none}
+#view #topbar,#view #sidenav:not(.off){pointer-events:auto}
+/* 도감 · 카드 · 꾸미기는 화면 전체를 덮어요 — 게임 화면을 살짝 어둡고 흐리게 */
+#bnDim{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;background:rgba(6,18,30,.34);
+  -webkit-backdrop-filter:blur(10px) saturate(1.05);backdrop-filter:blur(10px) saturate(1.05);transition:opacity .55s ease}
+body.bn-over #bnDim{opacity:1;pointer-events:auto}
+body.bn-over #ghud{opacity:0;pointer-events:none}
+body.bn-over #ghud *{pointer-events:none!important}
+#ghud{transition:opacity .35s ease}
+
+/* 다이내믹 아일랜드: 바 상자 자체의 블러 · 그림자는 끄고, 곡선(.isl-bg)을 따라 자른 유리만 보이게 */
+html #stage #topbar#topbar,html #stage #topbar#topbar.open{background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+html #stage #topbar#topbar::before,html #stage #topbar#topbar::after{display:none!important}
+
+/* swimming: the 3D view changes every frame, so every blurred glass panel on top of it must be re-blurred every frame.
+   A smaller radius looks almost the same but costs far less (the iPad stutter when turning the camera). */
+html.kk-swim #stage .glass,html.kk-swim #stage .dzg,html.kk-swim #stage .isl-bg,html.kk-swim #stage .f-blur,html.kk-swim #stage .dial-glass,html.kk-swim #stage .gbtn,html.kk-swim #stage .sidenav,html.kk-swim #stage #sidenav{-webkit-backdrop-filter:blur(9px) saturate(1.15)!important;backdrop-filter:blur(9px) saturate(1.15)!important}
+html.kk-swim #stage .isl-ear{-webkit-backdrop-filter:blur(9px)!important;backdrop-filter:blur(9px)!important}
+/* 도감/카드 등 전체 페이지가 열리면 게임 내 버튼 숨김 */
+body.bn-over #kkOb,body.bn-over .kk-go,body.bn-over .kk-portal-btn,body.bn-over .ob-talk,body.bn-over .kk-lie,body.bn-over .kk-z,body.bn-over .ob-mark{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+
+/* 탐사 중: 수영 시간은 우측 패널(미니맵) 수심 오른쪽, 다이내믹 아일랜드 자리에는 카메라 버튼 */
+#stage .minimap .mm-time{position:absolute;left:372px;top:646px;margin:0;padding:0;height:auto;display:flex;align-items:center;gap:8px;background:transparent;border-radius:0;color:#fff;white-space:nowrap;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#stage .minimap .mm-time::before,#stage .minimap .mm-time::after{display:none}
+#stage .minimap .mm-time .mm-clk{position:relative;display:inline-block;width:15px;height:15px;border-radius:50%;border:2.5px solid #fff;opacity:.85;align-self:center;flex:none}
+#stage .minimap .mm-time .mm-clk::before{content:"";position:absolute;left:50%;top:2px;width:2px;height:5px;margin-left:-1px;background:#fff;border-radius:1px}
+#stage .minimap .mm-time .mm-clk::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:2px;margin-top:-1px;background:#fff;border-radius:1px}
+#stage .minimap .mm-time .t-label{font-size:var(--fs-label);font-weight:600;font-variant-numeric:tabular-nums}
+html #stage #topbar .tb-cam img{padding:calc(1.5 * var(--pt));opacity:.95}
+
+/* 도감 폴더에서 사진이 빼꼼: 최근 3장, 둥근 모서리 + 살짝 글래스 테두리 */
+.f-peeks{position:absolute;left:0;top:0;width:500.77px;height:370.02px;transition:transform .6s cubic-bezier(.25,.8,.25,1);pointer-events:none}
+.f-ph{position:absolute;width:236px;height:177px;border-radius:26px;background-size:cover;background-position:center;background-color:#2b6b82;
+  border:4px solid rgba(255,255,255,.55);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.32),0 10px 26px rgba(4,34,54,.28);
+  transition:transform .6s cubic-bezier(.25,.8,.25,1);overflow:hidden;box-sizing:border-box}
+.f-ph::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,rgba(255,255,255,.34),rgba(255,255,255,0) 38%,rgba(255,255,255,0) 70%,rgba(255,255,255,.12));pointer-events:none}
+.f-ph.p0{left:132px;top:-58px;z-index:3;transform:rotate(0deg)}
+.f-ph.p1{left:20px;top:-34px;z-index:2;transform:rotate(-8deg)}
+.f-ph.p2{left:244px;top:-30px;z-index:1;transform:rotate(8deg)}
+.fcell:hover .f-peeks{transform:translateY(-44px)}
+.fcell:hover .f-ph.p1{transform:rotate(-11deg) translateX(-10px)}
+.fcell:hover .f-ph.p2{transform:rotate(11deg) translateX(10px)}
+.fcell.opening .f-peeks{transform:translateY(-120px) scale(1.06)}

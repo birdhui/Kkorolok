@@ -1,0 +1,292 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Beyond the sea UI</title>
+<link rel="stylesheet" href="app.css">
+
+<!-- ───────── 바깥 도구 막대 (기기 선택 · 디자인 시스템) ───────── -->
+<header id="bar">
+  <div class="bar-l"><b>바다너머</b><span>Glass UI · 1st Design Concept</span></div>
+  <div class="seg" role="tablist">
+    <button data-dev="phone" class="on">iPhone 16 Plus<small>932 × 430</small></button>
+    <button data-dev="pad">iPad Air 4<small>1180 × 820</small></button>
+    <button data-dev="ds">디자인 시스템<small>Type · Color · Glass</small></button>
+  </div>
+  <div class="bar-r" hidden><!-- 뉴모피즘은 일단 숨김: 글래스에만 집중 --><div class="seg seg-s" role="tablist" aria-label="스타일">
+    <button data-style="glass" class="on">글래스</button>
+    <button data-style="neu">뉴모피즘</button>
+  </div></div>
+</header>
+
+<main id="view">
+  <div id="device"><div id="screen"><div id="stage">
+
+    <!-- 배경 -->
+    <div id="bgs">
+      <div id="rays"></div>
+      <div id="motes"></div>
+    </div>
+
+    <!-- ① 오프닝 -->
+    <section class="scene" id="s-open">
+      <div id="opWater" class="op-water" aria-hidden="true"></div>
+      <div class="op-main">
+        <h1 class="op-title" hidden>바다너머</h1>
+      </div>
+      <div class="op-foot">
+        <div class="glass op-wx ink">
+          <div class="wx" aria-hidden="true">
+            <img class="wx-sh" src="a/w-ellipse.svg" alt=""><img class="wx-sun" src="a/w-sun.svg" alt="">
+            <img class="wx-c" src="a/w-cloud.svg" alt=""><img class="wx-c" src="a/w-cloud2.svg" alt=""><img class="wx-c" src="a/w-cloudstroke.svg" alt=""><img class="wx-c wx-n" src="a/noise.png" alt="">
+          </div>
+          <span class="t-label">3°</span>
+          <span class="t-body op-wxt">물살 약함 · 시야 맑음</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ② HUD (관측실 · 이동 · 탐사 중) -->
+    <section class="scene" id="s-hud">
+      <div class="frame">
+        <!-- 위치 바: 하나의 유리 알약이 상태(view)에 따라 모양을 바꿔요.
+             다이내믹 아일랜드처럼: 평소엔 내용만큼 작게, 상황에 따라 늘었다 줄었다 해요.
+             base 위치 이름만 / menu 위치(▾ 이동 목록) · 설정 · 마이페이지 / list 장소 목록 / swim 라이브 점 · 탐사중 · 경과 시간 · × /
+             ask 스폰 선택 · 돌아가기 / note 도착 알림(잠깐 펼쳐졌다 돌아가요)
+             왼쪽 위치 핀은 고정이라 펼쳐질 때도 찌그러지지 않아요 -->
+        <div class="glass topbar ink" id="topbar" data-v="base">
+          <span class="isl-bg" aria-hidden="true"></span>
+          <svg class="isl-rim" aria-hidden="true"><defs><linearGradient id="islRimG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".25" stop-color="#fff" stop-opacity=".2"/><stop offset=".55" stop-color="#fff" stop-opacity=".26"/><stop offset=".86" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity=".82"/></linearGradient><radialGradient id="islRimGlow" cx="1" cy="1" r=".45" gradientTransform="translate(1 1) scale(1 .62) translate(-1 -1)"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path d=""/><path class="isl-rim-glow" d=""/></svg>
+          <span class="mb-pin" aria-hidden="true">
+            <img class="ic-loc w" src="a/gi-location.png" alt="">
+            <img class="ic-loc d" src="a/gi-location.png" alt="">
+          </span>
+          <div class="mb-view" data-v="base">
+            <button class="tb-loc isl-name" id="tbIsl" aria-haspopup="true" aria-label="위치 · 메뉴 열기"><span class="t-label" id="islLoc">관측실</span></button>
+          </div>
+          <div class="mb-view" data-v="menu">
+            <button class="tb-loc" id="tbLoc" aria-haspopup="true">
+              <span class="t-label" id="locName">관측실</span>
+              <img class="tb-down" src="a/gi-down.png" alt="">
+            </button>
+            <span class="mb-flex"></span>
+            <div class="tb-r base">
+              <button class="glass gbtn tb-set" aria-label="설정"><img src="a/gi-settings.png" alt=""><span class="tb-tip">설정</span></button>
+              <button class="glass gbtn tb-user" aria-label="내 정보"><img src="a/gi-user.png" alt=""><span class="tb-tip">마이페이지</span></button>
+            </div>
+          </div>
+          <div class="mb-view" data-v="list">
+            <div class="tb-rooms" id="tbRooms" role="radiogroup" aria-label="이동할 곳">
+              <span class="glass tb-pill" id="tbPill"></span>
+            </div>
+            <button class="tb-fold" id="tbFold" aria-label="이동 목록 접기"><img src="a/gi-up.png" alt=""></button>
+          </div>
+          <div class="mb-view" data-v="swim">
+            <span class="mb-live" aria-hidden="true"></span>
+            <span class="t-label mb-swimlbl">탐사중</span>
+            <span class="mb-flex"></span>
+            <div class="tb-r swim">
+              <div class="glass tb-timer"><span class="t-label" id="timer">0:23</span></div>
+              <button class="glass tb-x" id="tbUp" aria-label="탐사 마치기"><img src="a/gi-close.png" alt=""></button>
+            </div>
+          </div>
+          <div class="mb-view" data-v="ask">
+            <button class="mb-chip main" id="askSpawn">스폰 선택</button>
+            <button class="mb-chip" id="askSwim">돌아가기</button>
+          </div>
+          <div class="mb-view" data-v="note" aria-live="polite">
+            <span class="t-label mb-note" id="islNote">연구실</span>
+            <span class="t-label-s mb-note-sub">도착</span>
+          </div>
+        </div>
+
+        <div class="dial" id="spawn" role="radiogroup" aria-label="이동할 곳">
+          <div class="dial-glass" id="dialGlass"></div>
+          <svg class="dial-svg" id="dialSvg" aria-hidden="true"></svg>
+          <div class="dial-tile" id="dialTile"></div>
+          <div class="dial-rooms" id="spList"></div>
+        </div>
+
+        <div class="glass endp" id="endp">
+          <p class="t-strong ep-title">수영을 마칠까요?</p>
+          <img class="ep-line" src="a/line-dark.svg" alt="">
+          <div class="ep-list">
+            <button class="ep-row on" data-end="hall"><span class="glass ep-hl"></span><span class="t-body">메인홀로 돌아가기</span></button>
+            <button class="ep-row" data-end="spawn"><span class="glass ep-hl"></span><span class="t-body">스폰 장소 선택</span></button>
+          </div>
+        </div>
+
+        <div class="glass toast ink" id="toast">
+          <img src="a/gi-location.png" alt="" width="35.55" height="41.56"><span class="t-label-s" id="toastTxt">연구실</span>
+        </div>
+
+        <div class="glass minimap ink" id="minimap">
+          <svg class="mm-map" width="388.5" height="346.89" viewBox="0 0 388.5 346.89" fill="none"><path id="mmPath" d="M368.493 127.521C363.306 135.05 260.365 252.214 275.926 280.117C291.487 308.019 236.824 308.818 216.077 293.699C195.329 278.579 233.976 268.627 192.935 256.948C192.935 256.948 173.584 246.901 154.232 256.948C134.881 266.995 127.1 326.794 109.944 316.868C92.7871 306.941 54.0845 354.877 42.1145 344.031C30.1444 333.186 26.1546 280.117 5.40686 268.532C-15.3409 256.948 47.3014 175.118 67.2512 171.862C87.201 168.606 31.75 25.8569 76.8271 34.4452C121.904 43.0334 142.622 -37.7381 173.584 25.8569C204.546 89.4519 258.57 75.5238 281.711 60.6103L301.063 52.0216C301.063 52.0216 339.765 16.8687 339.765 34.4452C339.765 52.0216 326.824 71.972 339.765 88.7725C349.862 101.88 378.468 105.95 378.468 105.95C378.468 105.95 396.822 127.521 380.463 127.521C364.104 127.521 373.68 119.991 368.493 127.521Z" stroke="white" stroke-width="2.5"/></svg>
+          <div class="mm-me" id="mmMe"><span class="glass mm-ring"></span><span class="mm-dot"></span></div>
+          <p class="t-label-r mm-area">마리아나 해구</p>
+          <p class="mm-depth"><b class="t-h2b">수심 <span id="depth">47</span> </b><span class="t-label-m">m</span></p>
+        </div>
+
+
+
+        <div class="talk" id="dialog">
+          <img class="talk-bot" id="talkBot" src="a/bot-talk.webp" alt="로봇 몽글이" draggable="false">
+          <div class="talk-bubble" id="talkBubble">
+            <p class="talk-txt" id="dlTxt"></p>
+            <button class="talk-next" id="talkNext" aria-label="다음"><img src="a/tri.svg" alt=""></button>
+          </div>
+          <div class="reply" id="choices" role="group" aria-label="대답 고르기">
+            <div class="reply-in">
+              <img class="reply-face" src="a/kid-face.webp" alt="">
+              <div class="reply-opts">
+                <button class="ch on" data-ch="yes"><span class="ch-mark"></span><span class="ch-t">좋아</span></button>
+                <button class="ch" data-ch="move"><span class="ch-mark"></span><span class="ch-t">할 일이 있어</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ③ 심해 도감 -->
+    <section class="scene" id="s-dogam">
+      <div class="frame">
+        <div class="dg-head">
+          <h2 class="t-h1 ink">심해 도감</h2>
+          <p class="t-body dg-sub ink" id="dgSub">꾸밀 폴더를 골라 주세요</p>
+          <div class="dg-btns">
+            <div class="glass dg-search ink" id="dgSearch">
+              <input id="dgQ" class="t-body" placeholder="폴더 이름으로 찾기" autocomplete="off">
+              <button class="dg-sbtn" id="dgSBtn" aria-label="검색">
+                <span class="gi-stack gi-search" aria-hidden="true"><img class="gi-st gi-default" src="a/gi-search.svg" alt=""><img class="gi-st gi-hover" src="a/gi-search-hover.svg" alt=""><img class="gi-st gi-pressed" src="a/gi-search-pressed.svg" alt=""></span>
+              </button>
+            </div>
+            <span class="tb-tip dg-tip-search">검색</span>
+            <button class="glass gbtn dg-edit ink" id="dgEdit" aria-label="폴더 꾸미기">
+              <span class="gi-stack gi-deco" aria-hidden="true"><img class="gi-st gi-default" src="a/gi-decorate-wand.svg" alt=""><img class="gi-st gi-hover" src="a/gi-decorate-wand.svg" alt=""><img class="gi-st gi-pressed" src="a/gi-decorate-wand.svg" alt=""></span>
+              <span class="tb-tip">꾸미기</span>
+            </button>
+          </div>
+        </div>
+        <div class="dg-grid" id="dgGrid"></div>
+      </div>
+    </section>
+
+    <!-- ④ 도감 카드 -->
+    <section class="scene" id="s-cards">
+      <div class="cview">
+        <h2 class="t-display cv-title ink" id="cvTitle">마리아나 해구</h2>
+        <div class="deck" id="deck"></div>
+        <div class="cv-dots" id="cvDots"><i></i><i></i><i></i></div>
+      </div>
+      <button class="glass gbtn cv-close ink" id="cvClose" aria-label="닫기"><img src="a/gi-close.png" alt="" width="35.89" height="35.89"></button>
+    </section>
+
+    <!-- ⑤ 도감 폴더 꾸미기 -->
+    <section class="scene" id="s-decor">
+      <div class="frame">
+        <div class="dc-head">
+        <h2 class="t-h1 dc-title ink" id="dcTitle">마리아나 해구</h2>
+        <button class="glass gbtn dc-done ink" id="dcDone" aria-label="완료">
+          <span class="gi-stack" aria-hidden="true"><img class="gi-st gi-default" src="a/gi-check.svg" alt=""><img class="gi-st gi-hover" src="a/gi-check-hover.svg" alt=""><img class="gi-st gi-pressed" src="a/gi-check-pressed.svg" alt=""></span>
+        </button>
+        </div>
+        <div class="dc-folder" id="dcFolder"></div>
+        <p class="t-body dc-tip" id="dcTip">스티커 봉투를 눌러 열어 보세요</p>
+        <button class="dc-pack" id="dcPack" aria-label="스티커 봉투 열기"><img src="a/pack.webp" alt="" draggable="false"></button>
+        <button class="glass gbtn dc-reset ink" id="dcReset" aria-label="스티커 처음부터">
+          <span class="gi-stack" aria-hidden="true"><img class="gi-st gi-default" src="a/gi-undo.svg" alt=""><img class="gi-st gi-hover" src="a/gi-undo-hover.svg" alt=""><img class="gi-st gi-pressed" src="a/gi-undo-pressed.svg" alt=""></span>
+          <span>처음부터</span>
+        </button>
+        <div class="dc-sheet" id="dcSheet">
+          <div class="dc-grid" id="dcGrid"></div>
+          <span class="dc-mark">BDNM</span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="glass sidenav ink" id="sidenav">
+      <button class="nb on" data-go="hud" aria-label="홈"><span class="glass nb-g" ></span><img src="a/gi-home.png" alt="" width="37.5" height="38.39"></button>
+      <button class="nb" data-go="dogam" aria-label="심해 도감"><span class="glass nb-g" ></span><img src="a/gi-book.png" alt="" width="45.5" height="31.5"></button>
+      <div class="nb nb-wx"><span class="glass nb-g" ></span>
+        <span class="t-label">3°</span>
+        <div class="wx" aria-hidden="true">
+          <img class="wx-sh" src="a/w-ellipse.svg" alt=""><img class="wx-sun" src="a/w-sun.svg" alt="">
+          <img class="wx-c" src="a/w-cloud.svg" alt=""><img class="wx-c" src="a/w-cloud2.svg" alt=""><img class="wx-c" src="a/w-cloudstroke.svg" alt=""><img class="wx-c wx-n" src="a/noise.png" alt="">
+        </div>
+      </div>
+    </nav>
+
+    <div id="flash"></div>
+  </div></div></div>
+
+  <nav id="jump" aria-label="장면 바로가기">
+    <button data-jump="open">오프닝</button>
+    <button data-jump="hud">관측실</button>
+    <button data-jump="spawn">이동 목록</button>
+    <button data-jump="swim">탐사 중</button>
+    <button data-jump="dogam">심해 도감</button>
+    <button data-jump="cards">도감 카드</button>
+    <button data-jump="decor">폴더 꾸미기</button>
+  </nav>
+</main>
+
+<!-- ───────── 디자인 시스템 ───────── -->
+<section id="ds" hidden>
+  <div class="ds-wrap">
+    <header class="ds-hero">
+      <p class="ds-k">DESIGN SYSTEM · v0.1 · 2026.10.12</p>
+      <h1>바다너머 글래스 디자인 시스템</h1>
+      <p class="ds-lead">피그마 ‘1st_Design Concept’ 씬을 8pt 그리드로 정리했어요. 간격과 크기는 8의 배수, 글자는 4pt 단위예요. iPad Air 4는 기본 크기(Regular), iPhone 16 Plus는 한 단계 작은 크기(Compact)를 써요.</p>
+      <div class="ds-scale">
+        <div><b>iPad Air 4 가로 · Regular</b><span>1180 × 820 pt</span></div>
+        <div><b>iPhone 16 Plus 가로 · Compact</b><span>932 × 430 pt</span></div>
+        <div><b>글꼴</b><span>Pretendard 400 · 500 · 600 · 700 · 8pt 그리드</span></div>
+      </div>
+    </header>
+
+    <section class="ds-sec">
+      <div class="ds-h"><h2>타이포그래피</h2><p>9단계예요. 크기는 4pt 단위, 행간은 8pt 그리드(작은 글자는 4pt)에 맞췄어요. 제목은 700, 이름·대사는 600, 본문은 500, 보조 정보는 400이에요. 아이폰은 각 단계를 한 칸씩 작게 써요. 가장 작은 글자는 두 기기 모두 12pt예요.</p></div>
+      <div class="ds-type" id="dsType"></div>
+    </section>
+
+    <section class="ds-sec">
+      <div class="ds-h"><h2>간격 · 크기</h2><p>간격은 4 · 8 · 12 · 16 · 24 · 32 · 40 · 48 · 56 · 64 · 80pt만 써요. 요소 높이도 8의 배수로 맞추고, 아이폰은 한 단계(8pt) 작은 값을 써요.</p></div>
+      <div id="dsSpace"></div>
+    </section>
+
+    <section class="ds-sec">
+      <div class="ds-h"><h2>컬러</h2><p>글자와 아이콘은 두 가지 남색, 유리 위 흰색 단계, 하늘색 유리, 그리고 스티커 팔레트로 이뤄져요. 남색은 밝은 유리 위에서만, 흰색은 어두운 바다나 투명 유리 위에서 써요.</p></div>
+      <div id="dsColor"></div>
+    </section>
+
+    <section class="ds-sec">
+      <div class="ds-h"><h2>글래스</h2><p>차분한 서리 유리예요. 진한 배경 흐림(최소 24u) 위에 옅은 흰 채움과 위가 조금 더 밝은 가는 테두리만 써요. 색 번짐·반사광·굴절 테두리는 쓰지 않아요. 선택된 항목은 어두운 반투명 원(회색 42%)과 흰 아이콘으로 표시해요. 채움 농도가 진할수록 위 글자는 남색을 써요.</p></div>
+      <div class="ds-glass" id="dsGlass"></div>
+      <table class="ds-tbl" id="dsGlassTbl"></table>
+    </section>
+
+    <section class="ds-sec">
+      <div class="ds-h"><h2>모서리 · 아이콘</h2><p>모서리는 8 · 16 · 24 · 40 · 56pt, 바와 버튼은 높이의 절반(알약)이에요. 아이콘은 Iconex Light를 그대로 쓰고, 화면에서는 16pt(아이폰 14pt) 크기로 보여요.</p></div>
+      <div class="ds-radius" id="dsRadius"></div>
+      <div class="ds-icons" id="dsIcons"></div>
+    </section>
+  </div>
+</section>
+
+<!-- 오프닝 배경이 진짜 물처럼 출렁이도록(jQuery Ripples) -->
+<script src="lib/jquery.min.js"></script>
+<script src="lib/jquery.ripples.min.js"></script>
+<style>
+/* embedded in the game (꼬로록 v02): no page chrome, no background pictures — the game shows through the glass */
+html,body{background:transparent!important}
+body.embed #bar,body.embed #jump,body.embed #bgs,body.embed #ds,body.embed #s-open,body.embed #s-hud{display:none!important}
+body.embed #view,body.embed #device,body.embed #screen,body.embed #stage{background:transparent!important;box-shadow:none!important}
+body.embed #device{border:0!important;padding:0!important}
+</style>
+<script>
+(function(){const q=new URLSearchParams(location.search);if(q.get('embed')!=='1')return;document.body.classList.add('embed');
+ // the 홈 button of the 도감 screens closes the layer and returns to the game
+ document.addEventListener('click',e=>{const b=e.target.closest('.nb[data-go="hud"]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();parent.postMessage({kkorolok:'dogam-close'},'*')},true);
+})();
+</script>
+<script src="app.js"></script>
+
+</body></html>

@@ -1,0 +1,27 @@
+<svg width="531" height="402" viewBox="0 0 531 402" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#filter0_di_186_546)">
+<path d="M208.049 13.4102C221.009 13.4102 231.516 23.9167 231.516 36.877C231.516 47.0775 239.785 55.3467 249.985 55.3467H456.485C475.089 55.3467 489.981 70.7808 489.317 89.373L481.797 299.951C481.165 317.628 466.653 331.632 448.965 331.632H85.3232C67.7488 331.632 53.2867 317.8 52.5029 300.243L51.2475 272.118C51.132 269.531 49.001 267.493 46.4113 267.493C43.7377 267.493 41.5703 265.326 41.5703 262.652V36.877C41.5703 23.9167 52.0768 13.4102 65.0371 13.4102H208.049Z" fill="url(#paint0_linear_186_546)"/>
+</g>
+<defs>
+<filter id="filter0_di_186_546" x="-0.000240326" y="-0.000394821" width="530.91" height="401.363" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="28.16"/>
+<feGaussianBlur stdDeviation="20.7853"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.25098 0 0 0 0 0.494118 0 0 0 0 0.956863 0 0 0 0.15 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_186_546"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_186_546" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="4.69333"/>
+<feGaussianBlur stdDeviation="2.34667"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.25 0"/>
+<feBlend mode="normal" in2="shape" result="effect2_innerShadow_186_546"/>
+</filter>
+<linearGradient id="paint0_linear_186_546" x1="266.054" y1="-13.725" x2="266.054" y2="383.435" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="0.426658" stop-color="white"/>
+</linearGradient>
+</defs>
+</svg>

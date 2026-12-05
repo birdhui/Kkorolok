@@ -1,0 +1,235 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>꼬로록 v02</title><link rel="stylesheet" href="ui/glass_hud.css?v=3"><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#073847;color:#fff;font:14px system-ui}#scene{display:block;width:100vw;height:100vh}#status{position:fixed;inset:0;display:grid;place-items:center;background:#FFFDF9;padding:24px;text-align:center}#status[hidden]{display:none}#label{display:none!important;position:fixed;top:12px;left:12px;background:#102f3bca;padding:8px 12px;border-radius:8px}body.capture #label,body.interior-mode #label{display:none}.interior-loading-slot{display:none;position:fixed;inset:0;z-index:20;place-items:center;background:#092b3b;color:#e3f0ee;font:600 26px system-ui;letter-spacing:.08em}.interior-loading-slot.active{display:none}
+</style></head><body class="bare"><canvas id="scene"></canvas><div id="status" aria-label="불러오는 중"></div>
+<iframe id="opening" src="opening/" style="position:fixed;inset:0;z-index:50;width:100%;height:100%;border:none;background:#04122b" allowfullscreen></iframe><div id="label"></div><link rel="stylesheet" href="ui/bn/app.css?v=196"><link rel="stylesheet" href="ui/bn/embed.css?v=9"><link rel="stylesheet" href="ui/onboard/onboard.css?v=14">
+<div id="bnDim" aria-hidden="true"></div>
+<main id="view">
+  <div id="device"><div id="screen"><div id="stage">
+
+    <!-- 배경 -->
+    <div id="bgs" aria-hidden="true">
+      <div id="rays"></div>
+      <div id="motes"></div>
+    </div>
+
+    <!-- ① 오프닝 -->
+    <section class="scene" id="s-open">
+      <div id="opWater" class="op-water" aria-hidden="true"></div>
+      <div class="op-main">
+        <h1 class="op-title" hidden>바다너머</h1>
+      </div>
+      <div class="op-foot">
+        <div class="glass op-wx ink">
+          <div class="wx" aria-hidden="true">
+            <img class="wx-sh" src="ui/bn/a/w-ellipse.svg" alt=""><img class="wx-sun" src="ui/bn/a/w-sun.svg" alt="">
+            <img class="wx-c" src="ui/bn/a/w-cloud.svg" alt=""><img class="wx-c" src="ui/bn/a/w-cloud2.svg" alt=""><img class="wx-c" src="ui/bn/a/w-cloudstroke.svg" alt=""><img class="wx-c wx-n" src="ui/bn/a/noise.png" alt="">
+          </div>
+          <span class="t-label">3°</span>
+          <span class="t-body op-wxt">물살 약함 · 시야 맑음</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ② HUD (메인홀 · 이동 · 탐사 중) -->
+    <section class="scene" id="s-hud">
+      <div class="frame">
+        <!-- 위치 바: 하나의 유리 알약이 상태(view)에 따라 모양을 바꿔요.
+             다이내믹 아일랜드처럼: 평소엔 내용만큼 작게, 상황에 따라 늘었다 줄었다 해요.
+             base 위치 이름만 / menu 위치(▾ 이동 목록) · 설정 · 마이페이지 / list 장소 목록 / swim 라이브 점 · 탐사중 · 경과 시간 · × /
+             ask 스폰 선택 · 돌아가기 / note 도착 알림(잠깐 펼쳐졌다 돌아가요)
+             왼쪽 위치 핀은 고정이라 펼쳐질 때도 찌그러지지 않아요 -->
+        <div class="glass topbar ink" id="topbar" data-v="base">
+          <span class="isl-bg" aria-hidden="true"></span>
+          <svg class="isl-rim" aria-hidden="true"><defs><linearGradient id="islRimG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".25" stop-color="#fff" stop-opacity=".2"/><stop offset=".55" stop-color="#fff" stop-opacity=".26"/><stop offset=".86" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity=".82"/></linearGradient><radialGradient id="islRimGlow" cx="1" cy="1" r=".45" gradientTransform="translate(1 1) scale(1 .62) translate(-1 -1)"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path d=""/><path class="isl-rim-glow" d=""/></svg>
+          <span class="mb-pin" aria-hidden="true">
+            <img class="ic-loc w" src="ui/bn/a/gi-location.png" alt="">
+            <img class="ic-loc d" src="ui/bn/a/gi-location.png" alt="">
+          </span>
+          <div class="mb-view" data-v="base">
+            <button class="tb-loc isl-name" id="tbIsl" aria-haspopup="true" aria-label="위치 · 메뉴 열기"><span class="t-label" id="islLoc">메인홀</span></button>
+          </div>
+          <div class="mb-view" data-v="menu">
+            <button class="tb-loc" id="tbLoc" aria-haspopup="true">
+              <span class="t-label" id="locName">메인홀</span>
+              <img class="tb-down" src="ui/bn/a/gi-down.png" alt="">
+            </button>
+            <span class="mb-flex"></span>
+            <div class="tb-r base">
+              <button class="glass gbtn tb-set" aria-label="설정"><img src="ui/bn/a/gi-settings.png" alt=""><span class="tb-tip">설정</span></button>
+              <button class="glass gbtn tb-user" aria-label="내 정보"><img src="ui/bn/a/gi-user.png" alt=""><span class="tb-tip">마이페이지</span></button>
+            </div>
+          </div>
+          <div class="mb-view" data-v="list">
+            <div class="tb-rooms" id="tbRooms" role="radiogroup" aria-label="이동할 곳">
+              <span class="glass tb-pill" id="tbPill"></span>
+            </div>
+            <button class="tb-fold" id="tbFold" aria-label="이동 목록 접기"><img src="ui/bn/a/gi-up.png" alt=""></button>
+          </div>
+          <div class="mb-view" data-v="swim">
+            <span class="mb-live" aria-hidden="true"></span>
+            <span class="t-label mb-swimlbl">탐사중</span>
+            <span class="mb-flex"></span>
+            <div class="tb-r swim">
+              <button class="glass tb-x tb-cam" id="tbCam" aria-label="사진 찍기"><img src="ui/bn/a/gi-camera.png" alt=""></button>
+              <button class="glass tb-x" id="tbUp" aria-label="탐사 마치기"><img src="ui/bn/a/gi-close.png" alt=""></button>
+            </div>
+          </div>
+          <div class="mb-view" data-v="ask">
+            <button class="mb-chip main" id="askSpawn">스폰 선택</button>
+            <button class="mb-chip" id="askSwim">취소</button>
+          </div>
+          <div class="mb-view" data-v="note" aria-live="polite">
+            <span class="t-label mb-note" id="islNote">연구실</span>
+            <span class="t-label-s mb-note-sub">도착</span>
+          </div>
+        </div>
+
+        <div class="dial" id="spawn" role="radiogroup" aria-label="이동할 곳">
+          <div class="dial-glass" id="dialGlass"></div>
+          <svg class="dial-svg" id="dialSvg" aria-hidden="true"></svg>
+          <div class="dial-tile" id="dialTile"></div>
+          <div class="dial-rooms" id="spList"></div>
+        </div>
+
+        <div class="glass endp" id="endp">
+          <p class="t-strong ep-title">수영을 마칠까요?</p>
+          <img class="ep-line" src="ui/bn/a/line-dark.svg" alt="">
+          <div class="ep-list">
+            <button class="ep-row on" data-end="hall"><span class="glass ep-hl"></span><span class="t-body">메인홀로 돌아가기</span></button>
+            <button class="ep-row" data-end="spawn"><span class="glass ep-hl"></span><span class="t-body">스폰 장소 선택</span></button>
+          </div>
+        </div>
+
+        <div class="glass toast ink" id="toast">
+          <img src="ui/bn/a/gi-location.png" alt="" width="35.55" height="41.56"><span class="t-label-s" id="toastTxt">연구실</span>
+        </div>
+
+        <div class="glass minimap ink" id="minimap">
+          <svg class="mm-map" width="388.5" height="346.89" viewBox="0 0 388.5 346.89" fill="none"><path id="mmPath" d="M368.493 127.521C363.306 135.05 260.365 252.214 275.926 280.117C291.487 308.019 236.824 308.818 216.077 293.699C195.329 278.579 233.976 268.627 192.935 256.948C192.935 256.948 173.584 246.901 154.232 256.948C134.881 266.995 127.1 326.794 109.944 316.868C92.7871 306.941 54.0845 354.877 42.1145 344.031C30.1444 333.186 26.1546 280.117 5.40686 268.532C-15.3409 256.948 47.3014 175.118 67.2512 171.862C87.201 168.606 31.75 25.8569 76.8271 34.4452C121.904 43.0334 142.622 -37.7381 173.584 25.8569C204.546 89.4519 258.57 75.5238 281.711 60.6103L301.063 52.0216C301.063 52.0216 339.765 16.8687 339.765 34.4452C339.765 52.0216 326.824 71.972 339.765 88.7725C349.862 101.88 378.468 105.95 378.468 105.95C378.468 105.95 396.822 127.521 380.463 127.521C364.104 127.521 373.68 119.991 368.493 127.521Z" stroke="white" stroke-width="2.5"/></svg>
+          <div class="mm-me" id="mmMe"><span class="glass mm-ring"></span><span class="mm-dot"></span></div>
+          <p class="t-label-r mm-area">마리아나 해구</p>
+          <p class="mm-depth"><b class="t-h2b">수심 <span id="depth">47</span> </b><span class="t-label-m">m</span></p>
+          <p class="mm-time tb-timer" aria-label="수영 시간"><i class="mm-clk"></i><span class="t-label" id="timer">0:00</span></p>
+        </div>
+
+
+
+        <div class="talk" id="dialog">
+          <img class="talk-bot" id="talkBot" src="ui/bn/a/bot-talk.webp" alt="로봇 몽글이" draggable="false">
+          <div class="talk-bubble" id="talkBubble">
+            <p class="talk-txt" id="dlTxt"></p>
+            <button class="talk-next" id="talkNext" aria-label="다음"><img src="ui/bn/a/tri.svg" alt=""></button>
+          </div>
+          <div class="reply" id="choices" role="group" aria-label="대답 고르기">
+            <div class="reply-in">
+              <img class="reply-face" src="ui/bn/a/kid-face.webp" alt="">
+              <div class="reply-opts">
+                <button class="ch on" data-ch="yes"><span class="ch-mark"></span><span class="ch-t">좋아</span></button>
+                <button class="ch" data-ch="move"><span class="ch-mark"></span><span class="ch-t">할 일이 있어</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ③ 심해 도감 -->
+    <section class="scene" id="s-dogam">
+      <div class="frame">
+        <div class="dg-head">
+          <h2 class="t-h1 ink">심해 도감</h2>
+          <p class="t-body dg-sub ink" id="dgSub">꾸밀 폴더를 골라 주세요</p>
+          <div class="dg-btns">
+            <div class="glass dg-search ink" id="dgSearch">
+              <input id="dgQ" class="t-body" placeholder="폴더 이름으로 찾기" autocomplete="off">
+              <button class="dg-sbtn" id="dgSBtn" aria-label="검색">
+                <span class="gi-stack gi-search" aria-hidden="true"><img class="gi-st gi-default" src="ui/bn/a/gi-search.svg" alt=""><img class="gi-st gi-hover" src="ui/bn/a/gi-search-hover.svg" alt=""><img class="gi-st gi-pressed" src="ui/bn/a/gi-search-pressed.svg" alt=""></span>
+              </button>
+            </div>
+            <span class="tb-tip dg-tip-search">검색</span>
+            <button class="glass gbtn dg-edit ink" id="dgEdit" aria-label="폴더 꾸미기">
+              <span class="gi-stack gi-deco" aria-hidden="true"><img class="gi-st gi-default" src="ui/bn/a/gi-decorate-wand.svg" alt=""><img class="gi-st gi-hover" src="ui/bn/a/gi-decorate-wand.svg" alt=""><img class="gi-st gi-pressed" src="ui/bn/a/gi-decorate-wand.svg" alt=""></span>
+              <span class="tb-tip">꾸미기</span>
+            </button>
+          </div>
+        </div>
+        <div class="dg-grid" id="dgGrid"></div>
+      </div>
+    </section>
+
+    <!-- ④ 도감 카드 -->
+    <section class="scene" id="s-cards">
+      <div class="cview">
+        <h2 class="t-display cv-title ink" id="cvTitle">마리아나 해구</h2>
+        <div class="deck" id="deck"></div>
+        <div class="cv-dots" id="cvDots"><i></i><i></i><i></i></div>
+      </div>
+      <button class="glass gbtn cv-close ink" id="cvClose" aria-label="닫기"><img src="ui/bn/a/gi-close.png" alt="" width="35.89" height="35.89"></button>
+    </section>
+
+    <!-- ⑤ 도감 폴더 꾸미기 -->
+    <section class="scene" id="s-decor">
+      <div class="frame">
+        <div class="dc-head">
+        <h2 class="t-h1 dc-title ink" id="dcTitle">마리아나 해구</h2>
+        <button class="glass gbtn dc-done ink" id="dcDone" aria-label="완료">
+          <span class="gi-stack" aria-hidden="true"><img class="gi-st gi-default" src="ui/bn/a/gi-check.svg" alt=""><img class="gi-st gi-hover" src="ui/bn/a/gi-check-hover.svg" alt=""><img class="gi-st gi-pressed" src="ui/bn/a/gi-check-pressed.svg" alt=""></span>
+        </button>
+        </div>
+        <div class="dc-folder" id="dcFolder"></div>
+        <p class="t-body dc-tip" id="dcTip">스티커 봉투를 눌러 열어 보세요</p>
+        <button class="dc-pack" id="dcPack" aria-label="스티커 봉투 열기"><img src="ui/bn/a/pack.webp" alt="" draggable="false"></button>
+        <button class="glass gbtn dc-reset ink" id="dcReset" aria-label="스티커 처음부터">
+          <span class="gi-stack" aria-hidden="true"><img class="gi-st gi-default" src="ui/bn/a/gi-undo.svg" alt=""><img class="gi-st gi-hover" src="ui/bn/a/gi-undo-hover.svg" alt=""><img class="gi-st gi-pressed" src="ui/bn/a/gi-undo-pressed.svg" alt=""></span>
+          <span>처음부터</span>
+        </button>
+        <div class="dc-sheet" id="dcSheet">
+          <div class="dc-grid" id="dcGrid"></div>
+          <span class="dc-mark">BDNM</span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="glass sidenav ink" id="sidenav">
+      <button class="nb on" data-go="hud" aria-label="홈"><span class="glass nb-g" ></span><img src="ui/bn/a/gi-home.png" alt="" width="37.5" height="38.39"></button>
+      <button class="nb" data-go="dogam" aria-label="심해 도감"><span class="glass nb-g" ></span><img src="ui/bn/a/gi-book.png" alt="" width="45.5" height="31.5"></button>
+      <div class="nb nb-wx"><span class="glass nb-g" ></span>
+        <span class="t-label">3°</span>
+        <div class="wx" aria-hidden="true">
+          <img class="wx-sh" src="ui/bn/a/w-ellipse.svg" alt=""><img class="wx-sun" src="ui/bn/a/w-sun.svg" alt="">
+          <img class="wx-c" src="ui/bn/a/w-cloud.svg" alt=""><img class="wx-c" src="ui/bn/a/w-cloud2.svg" alt=""><img class="wx-c" src="ui/bn/a/w-cloudstroke.svg" alt=""><img class="wx-c wx-n" src="ui/bn/a/noise.png" alt="">
+        </div>
+      </div>
+    </nav>
+
+    <div id="flash"></div>
+  </div></div></div>
+</main>
+<div id="ghud" aria-label="조작">
+<div class="gh-joy joy" aria-label="이동 조이스틱"><i></i></div>
+<div class="gh-vert buttons"><span aria-label="위로"><img data-gi="up" alt=""></span><span aria-label="아래로"><img data-gi="down" alt=""></span></div>
+</div><script src="ui/glass_hud.js?v=4"></script><script src="ui/bn/app.js?v=192"></script><script src="ui/loader/kk_loader.js?v=2"></script><script>
+/* 오프닝 → 게임: 오프닝이 끝나면 iframe을 걷어내고 물고기 로딩 화면을 보여줘요 */
+(function(){
+  const op = document.getElementById('opening');
+  if (!op) return;
+  const q = new URLSearchParams(location.search);
+  /* 아이패드 목업(부모 페이지)이 오프닝을 직접 맡아요 — 안에서 또 틀지 않아요 */
+  if (q.get('skip') === '1' || q.get('interior') === '1' || parent !== window) { op.remove(); return; }
+  addEventListener('message', function h(e) {
+    if (!e.data || e.data.kkorolok !== 'openingDone') return;
+    removeEventListener('message', h);
+    op.style.transition = 'opacity .6s ease';
+    op.style.opacity = '0';
+    /* 혼자 열렸을 때: 오프닝이 끝나면 바다가 아니라 메인홀로 들어가요 */
+    setTimeout(() => { const p = new URLSearchParams('stage=full&player=selected&focusPass=1&softShade=B&pipeline=fixed&interactive=1'); p.set('interior','1'); p.set('swimVfx','off'); p.set('ui','0'); p.set('room','hall'); p.set('skip','1'); location.search = p.toString(); }, 700);
+  });
+})();
+/* in-base portal travel: the game toggles .interior-loading-slot.active while the next room loads */
+(function(){const L=KkLoader.create(document.body);const names={hall:'메인홀로 이동 중',bedroom:'내 방으로 이동 중',lab:'연구실로 이동 중'};
+new MutationObserver(()=>{const s=document.querySelector('.interior-loading-slot');if(!s||s._kl)return;s._kl=1;
+ new MutationObserver(()=>{if(s.classList.contains('active')){const to=(document.getElementById('scene').dataset.interiorPassage||'').split('-')[1];L.show({title:names[to]||'다음 방으로 이동 중'})}else L.hide()}).observe(s,{attributes:true,attributeFilter:['class']})}).observe(document.body,{childList:true});
+globalThis.badaLoader=L;
+const st=document.getElementById('status');if(st&&!st.hidden&&parent===window){L.cover();new MutationObserver(()=>{if(st.hidden)setTimeout(()=>L.hide(),500)}).observe(st,{attributes:true,attributeFilter:['hidden']})}
+})();
+</script><script src="../playcanvas-grade-test-v01/package/build/playcanvas.js"></script><script src="curved_rays.js"></script><script src="deep_trench.js?v=1"></script><script src="swim_helmet.js?v=1"></script><script src="../swim-vfx-kick-test-v01/swim_vfx_v02.js"></script><script src="../bubble-helmet-test-v01/helmet_trial.js"></script><script src="marine_life.js?v=life-v15-20261026"></script><script src="camera_mode.js?v=3"></script><script src="step01_map.js?v=no-specular-cliff-20261018"></script><script src="interior_camera_trial.js?v=ipad-interior-v45-20261021"></script><script src="guide_robot.js?v=ipad-interior-v12-20261020"></script><script src="talk_ui.js?v=9"></script><script src="dialogue.js?v=8"></script><script src="onboarding.js?v=12"></script><script src="sea_creature_talk.js?v=1"></script><script src="sea_talk.js?v=1"></script><script src="swim_sfx.js?v=2"></script><script src="app.js?v=ipad-interior-v31-20261020"></script><script>/* first tap/key inside this frame: tell the page wrapper so it can start the music */(function(){if(parent===window)return;var d=0;function f(){if(d)return;d=1;try{parent.postMessage({kkorolok:'gesture'},'*')}catch(e){}}['pointerdown','keydown','touchstart'].forEach(function(e){addEventListener(e,f,{passive:true,capture:true})})})();</script></body></html>

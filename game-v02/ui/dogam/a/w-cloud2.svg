@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="76" height="51.5358" viewBox="0 0 76 51.5358" fill="none" xmlns="http://www.w3.org/2000/svg">
+<foreignObject x="-31.0378" y="-31.0378" width="138.076" height="113.612"><div xmlns="http://www.w3.org/1999/xhtml" style="backdrop-filter:blur(15.52px);clip-path:url(#bgblur_0_0_47_clip_path);height:100%;width:100%"></div></foreignObject><path id="Cloud" data-figma-bg-blur-radius="31.0378" d="M76 37.4203C76 45.216 70.2806 51.5358 63.2228 51.5358H16.9887C7.60673 51.5358 0 43.1335 0 32.7647C0 22.3989 7.60673 13.9936 16.9887 13.9936C17.8301 13.9936 18.6571 14.065 19.468 14.1948C23.3046 5.77665 31.1948 0 40.3094 0C51.3382 0 60.5775 8.46078 63.0049 19.8277C63.2471 20.9626 63.422 22.1253 63.5224 23.3098V23.3127C70.4385 23.4872 76 29.7356 76 37.4203V37.4203Z" fill="url(#paint0_linear_0_47)"/>
+<defs>
+<clipPath id="bgblur_0_0_47_clip_path" transform="translate(31.0378 31.0378)"><path d="M76 37.4203C76 45.216 70.2806 51.5358 63.2228 51.5358H16.9887C7.60673 51.5358 0 43.1335 0 32.7647C0 22.3989 7.60673 13.9936 16.9887 13.9936C17.8301 13.9936 18.6571 14.065 19.468 14.1948C23.3046 5.77665 31.1948 0 40.3094 0C51.3382 0 60.5775 8.46078 63.0049 19.8277C63.2471 20.9626 63.422 22.1253 63.5224 23.3098V23.3127C70.4385 23.4872 76 29.7356 76 37.4203V37.4203Z"/>
+</clipPath><linearGradient id="paint0_linear_0_47" x1="12.0366" y1="9.02979" x2="69.5108" y2="46.0055" gradientUnits="userSpaceOnUse">
+<stop offset="0.416176" stop-color="white" stop-opacity="0.7"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>

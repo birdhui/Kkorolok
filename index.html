@@ -1,0 +1,182 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>꼬로록 v02</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="꼬로록 — 아이들을 위한 iPad 심해 탐험 게임 프로토타입">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Page: responsive, always fits the window without scrolling. White; brand on the left, iPad Air 4 landscape mockup on the right
+   (up to 75% of the width, never taller than the space above the page tabs), tabs under it.
+   The game is a fixed 1180 x 820 pt layout; the whole screen is scaled uniformly (JS fit()) to fill the mockup. */
+  @font-face{font-family:"Pretendard";font-weight:600;font-display:swap;src:url(game-v02/ui/bn/f/P-600.woff2) format("woff2")}
+  @font-face{font-family:"Pretendard";font-weight:700;font-display:swap;src:url(game-v02/ui/bn/f/P-700.woff2) format("woff2")}
+  :root{--navh:60px;--pad:14px;--gut:clamp(24px,4.5vw,96px);--mw:min(65vw,calc((100vh - var(--navh) - var(--pad) * 2) * 1.38565));--ink:#0d0d0d;--tab:#8b929d;--tab-hi:#5f6772;--tab-on:#1d232b;--screen:#0b3443}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#eef8f2 url(game-v02/ui/bg/site_bg.jpg?v=1) center/cover no-repeat fixed;color:var(--ink);font-family:"Pretendard",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+  .page{display:grid;grid-template-columns:1fr var(--mw);align-items:center;width:100%;padding:0 var(--gut);height:100vh;height:100dvh}
+  .brand{padding:0;align-self:center}
+  .brand .eyebrow{margin:0 0 14px;font-weight:600;font-size:clamp(12px,1vw,16px);letter-spacing:.14em;color:#6aa5bd;text-transform:uppercase}
+  .brand .sub{margin:18px 0 0;font-weight:500;font-size:clamp(14px,1.25vw,20px);line-height:1.6;letter-spacing:-.01em;color:#5f6b78;word-break:keep-all}
+  .brand h1{margin:0;font-weight:700;font-size:clamp(30px,4.4vw,88px);letter-spacing:-.04em;line-height:1.05;word-break:keep-all}
+  .right{display:flex;flex-direction:column;align-items:center;min-width:0;padding:var(--pad) 0;height:100%;justify-content:center}
+  .mock{position:relative;width:var(--mw);aspect-ratio:2048/1478;flex:none;filter:drop-shadow(0 2vh 3vh rgba(20,40,60,.16))}
+  /* the screen window inside the bezel svg (88/2048, 88.8/1478, 1876.8 x 1306) */
+  .clip{position:absolute;left:4.2969%;top:6.0081%;width:91.6406%;height:88.3629%;overflow:hidden;border-radius:1.55%/2.2%;background:var(--screen)}
+  .screen{position:absolute;left:0;top:0;width:1180px;height:820px;transform-origin:0 0;transform:scale(var(--k,1));background:var(--screen)}
+  .screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--screen)}
+  .opening{position:absolute;inset:0;width:100%;height:100%;border:0;background:#04122b;z-index:60;transition:opacity 1.4s ease}
+  .opening.out{opacity:0;pointer-events:none}
+  .frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block}
+  /* page tabs */
+  nav{margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px clamp(16px,2.2vw,38px);height:var(--navh);padding:0 12px}
+  nav button{font:inherit;font-weight:600;font-size:clamp(13px,.95vw,17px);letter-spacing:-.01em;padding:6px 2px;border:0;cursor:pointer;color:var(--tab);background:none;transition:color .2s}
+  nav button:hover{color:var(--tab-hi)}
+  nav button[aria-pressed="true"]{color:var(--tab-on)}
+  nav button:focus-visible{outline:2px solid var(--tab);outline-offset:3px;border-radius:4px}
+  nav .grp{display:flex;align-items:center;gap:14px;color:#b6bcc5;font-weight:600;font-size:clamp(13px,.95vw,17px)}
+  nav .grp .bar{width:1px;height:.95em;background:#d3d8de}
+  nav .grp .lbl{color:#aab1bb}
+  @media (max-width:820px){:root{--mw:calc(100vw - 16px)}.page{grid-template-columns:1fr;grid-template-rows:auto auto auto;height:auto;min-height:100dvh;align-content:center}html,body{overflow:auto}.brand{padding:14px 20px 0}.right{height:auto}.mock{margin:0 auto}}
+</style>
+<div class="page">
+  <div class="brand"><p class="eyebrow">iPad 심해 탐험 게임</p><h1>꼬로록</h1><p class="sub">깊은 바다로 내려가 친구들을 만나고,<br>사진으로 남겨 도감을 채워요.</p></div>
+  <div class="right">
+    <div class="mock" id="mock" aria-label="iPad Air 4 가로형 목업">
+      <div class="clip" id="clip"><div class="screen" id="screen"><iframe id="game" title="꼬로록 게임" allow="fullscreen" tabindex="0"></iframe><iframe id="opening" class="opening" title="오프닝" allow="fullscreen" hidden></iframe></div></div>
+      <img class="frame" src="game-v02/ui/mock/ipad_air_landscape.svg" alt="" draggable="false">
+    </div>
+    <nav aria-label="페이지 선택">
+      <button type="button" data-view="opening">오프닝</button>
+      <button type="button" data-view="hall">메인홀</button>
+      <button type="button" data-view="bedroom">내 방</button>
+      <button type="button" data-view="lab">연구실</button>
+      <span class="grp"><span class="lbl">바다</span><button type="button" data-view="sea-shallow">얕은 수심</button><span class="bar" aria-hidden="true"></span><button type="button" data-view="sea-deep">깊은 수심</button></span>
+    </nav>
+  </div>
+</div>
+<script src="game-v02/ui/loader/kk_loader.js?v=3"></script>
+<script src="game-v02/ui/audio/kk_music.js?v=5"></script>
+<script>
+  // every page has its own address: #opening  #hall  #bedroom  #lab  #sea-shallow  #sea-deep
+  const clip=document.getElementById('clip'),screenEl=document.getElementById('screen');
+  function fit(){screenEl.style.setProperty('--k',(clip.clientWidth/1180).toFixed(5))}
+  new ResizeObserver(fit).observe(clip);addEventListener('resize',fit);fit();
+  const common='cb=190&stage=full&player=selected&focusPass=1&softShade=B&pipeline=fixed&interactive=1';
+  const G='game-v02/index.html';
+  const src={'sea-shallow':`${G}?${common}&life=1&ui=1`,'sea-deep':`${G}?${common}&life=1&ui=1&spawn=deep`,interior:`${G}?interior=1&swimVfx=off&${common}&ui=0`};
+  const titles={opening:'오프닝',hall:'메인홀로 이동 중',bedroom:'내 방으로 이동 중',lab:'연구실로 이동 중','sea-shallow':'바다로 내려가는 중','sea-deep':'깊은 바다로 내려가는 중'};
+  const views=Object.keys(titles);
+  let frame=document.getElementById('game');const screen=screenEl,opening=document.getElementById('opening');
+  const loader=KkLoader.create(screen);
+  // background music: title theme (opening, hall, rooms, lab) / exploration theme (sea); lowered while someone is talking
+  const music=KkMusic.create({base:'game-v02/ui/audio/'});
+  const trackOf=v=>v==='sea-shallow'||v==='sea-deep'?'sea':'title';
+  const routeOf=()=>{const q=new URLSearchParams(location.search);const h=(location.hash||'').slice(1)||q.get('view')||'';return h==='sea'?'sea-shallow':h};
+  function setActive(v,hash=true){
+    document.title='꼬로록 v02';
+    document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));
+    if(hash)try{history.replaceState(null,'','#'+v)}catch(e){}
+  }
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  // the loader keeps the fish until the game has really finished loading AND has drawn a good number of frames (no blank screen behind it).
+  // prevDoc guards against reading the OLD page's (already-loaded) globals during the brief window after frame.src
+  // changes but before the browser has actually swapped in the new document — without this, ready() could resolve
+  // instantly off the page we're leaving, and the loader would uncover a blank/half-built new scene.
+  const ready=(m,prevDoc)=>new Promise(res=>{const t0=Date.now();const iv=setInterval(()=>{let g=null,ok=false;
+    try{const w=frame.contentWindow;
+      if(prevDoc&&w.document===prevDoc)throw 0;   // still showing the previous page: hasn't navigated yet, don't trust its globals
+      g=w.badaOceanLifeTrial;ok=!!g&&w.document.querySelector('canvas').dataset.loaded==='true'&&w.pc.Application.getApplication().frame>=3}catch(e){}
+    if(!g&&!ready.retried&&Date.now()-t0>60000){ready.retried=true;try{frame.contentWindow.location.reload()}catch(e){}}
+    if(!g||(m==='interior'&&!g.interiorTrial))return;
+    if(!ok&&Date.now()-t0<90000)return;                       // give up waiting for frames only after 90 s
+    clearInterval(iv);res(g)},250)});
+  let coverHeld=false,mode=null,shown=null,busy=false,pending=null,first=true,hallReady=false,openingFinished=false;
+  const modeOf=v=>v==='sea-shallow'||v==='sea-deep'?v:'interior';
+  function closeOpening(){opening.hidden=true;opening.classList.remove('out');opening.removeAttribute('src');openingFinished=false}
+
+  // ── standby world: while one world is on screen, the other one loads quietly in a hidden frame (render paused), so a switch is just a swap ──
+  const ENABLE_STANDBY=false;   // two WebGL games at once is too heavy for the iPad: off
+  let standby=null,standbySrc=null,standbyTimer=0;
+  const gameApp=w=>{try{return w.pc.Application.getApplication()}catch(e){return null}};
+  const pauseGame=f=>{const a=gameApp(f.contentWindow);if(a){a.autoRender=false;a.timeScale=0}};
+  const resumeGame=f=>{const a=gameApp(f.contentWindow);if(a){a.autoRender=true;a.timeScale=1}};
+  function dropStandby(){if(standby){standby.remove();standby=null;standbySrc=null}}
+  function scheduleStandby(){
+    clearTimeout(standbyTimer);
+    standbyTimer=setTimeout(async()=>{
+      if(!ENABLE_STANDBY||busy||!mode)return;
+      const want=mode==='interior'?src['sea-shallow']:src.interior;
+      if(standbySrc===want)return;
+      dropStandby();
+      const f=document.createElement('iframe');f.title='대기 중인 게임';f.setAttribute('allow','fullscreen');f.tabIndex=-1;
+      f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden;pointer-events:none';
+      screen.insertBefore(f,opening);standby=f;standbySrc=want;f.src=want;
+      const t0=Date.now();
+      const iv=setInterval(()=>{try{const w=f.contentWindow;if(w.badaOceanLifeTrial&&w.document.querySelector('canvas').dataset.loaded==='true'){clearInterval(iv);pauseGame(f);f._ready=true}}catch(e){}
+        if(standby!==f||Date.now()-t0>120000)clearInterval(iv)},300);
+    },2500);
+  }
+  // ── game pages: every change goes through the water-band loader (cover → swap under it → uncover) ──
+  async function show(v,opt={}){
+    if(!views.includes(v)||v==='opening')v='hall';
+    if(!opt.quiet)closeOpening();
+    if(!opt.keepActive)setActive(v,!opt.noHash);
+    if(!opt.quiet)music.set(trackOf(v),{fade:5});
+    if(busy){pending=v;if(!opt.quiet&&!loader.visible){loader.cover({title:titles[v]});coverHeld=true}return}   // the world is still loading in the background: keep the loader over it instead of showing a blank page
+    const next=modeOf(v);
+    // the player can walk through the tunnels, so the room the game is really in may differ from the last page shown
+    let actual=null;if(next==='interior'){try{actual=frame.contentWindow.badaOceanLifeTrial.interiorTrial.room}catch(e){}}
+    if(actual&&actual!==v)shown=null;
+    if(next===mode&&v===shown){frame.focus();return}
+    busy=true;
+    if(opt.quiet){first=false}else if(first){loader.cover({title:titles[v]});first=false}else await loader.show({title:titles[v]});
+    if(next!==mode){                       // another world (base / shallow sea / deep sea) reloads the game
+      mode=next;
+      let navPrevDoc=null;
+      if(standby&&standby._ready&&standbySrc===src[next]){      // the world is already loaded: swap frames
+        const old=frame;frame=standby;standby=null;standbySrc=null;frame.style.cssText='';frame.tabIndex=0;frame.id='game';old.remove();
+        resumeGame(frame);
+      }else{dropStandby();navPrevDoc=frame.contentDocument;frame.src=src[next]}
+      const g=await ready(next,navPrevDoc);loader.setProgress(.8);
+      if(next==='interior')g.interiorTrial.previewRoom(v);
+      await wait(120);
+    }else{
+      try{frame.contentWindow.badaOceanLifeTrial.interiorTrial.previewRoom(v)}catch(e){}
+      await wait(150);
+    }
+    shown=v;screen.classList.add('is-live');
+    if(!opt.quiet||coverHeld){coverHeld=false;await loader.hide()}
+    frame.focus();busy=false;
+    if(v==='hall')hallReady=true;
+    if(opt.quiet&&openingFinished)revealFromOpening();
+    if(pending){const p=pending;pending=null;if(p!==shown)show(p)}
+    scheduleStandby();
+  }
+  // ── opening page: plays on its own; the hall loads quietly underneath and fades in when the opening ends ──
+  function revealFromOpening(){
+    if(opening.hidden||opening.classList.contains('out'))return;
+    opening.classList.add('out');setActive('hall');
+    setTimeout(()=>{if(opening.classList.contains('out'))closeOpening()},1500)}
+  function showOpening(){
+    music.set('title',{fade:6});
+    try{sessionStorage.removeItem('kk.onboarding')}catch(e){}   // starting over: the base conversation begins again
+    setActive('opening');opening.classList.remove('out');opening.hidden=false;openingFinished=false;
+    opening.src=`game-v02/opening/index.html?t=${Date.now()}`;
+    // the hall loads quietly underneath the opening from the start
+    let started=false;const startHall=()=>{if(started||opening.hidden)return;started=true;if(mode===null||shown!=='hall'||mode!=='interior')show('hall',{quiet:true,keepActive:true})};
+    setTimeout(startHall,300);   // start right away: by the time the opening ends the hall is ready
+  }
+  function go(v){if(v==='opening')showOpening();else show(v)}
+  document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));
+  addEventListener('hashchange',()=>{const v=routeOf();if(views.includes(v)&&document.querySelector(`nav button[aria-pressed="true"]`)?.dataset.view!==v)go(v)});
+  {const v=routeOf();go(views.includes(v)?v:'opening')}
+  addEventListener('message',e=>{
+    if(e.source===opening.contentWindow&&e.data&&e.data.kkorolok==='openingDone'){openingFinished=true;
+      if(shown==='hall'&&mode==='interior'&&!busy)revealFromOpening();            // the hall is ready: fade straight into it
+      else{loader.cover({title:titles.hall});coverHeld=true;revealFromOpening()}  // still loading: the water loader takes over, never a black screen
+      return}
+    if(e.source===frame.contentWindow&&e.data&&e.data.kkorolok==='talk'){music.duck(e.data.on);return}
+    if(e.source===frame.contentWindow&&e.data&&e.data.kkorolok==='view')show(e.data.view)});
+
+</script>
+
+</body></html>

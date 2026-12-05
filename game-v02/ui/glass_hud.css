@@ -1,0 +1,44 @@
+/* 꼬로록 · 게임 전용 조작 버튼 (조이스틱 · 위/아래).
+   화면 UI 전체는 원본 Glass UI(ui/bn/app.css)가 그려요. 여기는 원본에 없는 게임 조작만, 같은 유리 결로.
+   1pt = 화면 크기에 맞춘 iPad Air 4 기준(1180 × 820 pt). */
+#ghud *,#ghud *::before,#ghud *::after{box-sizing:border-box}
+#ghud{--pt:min(calc(100vw / 1180),calc(100vh / 820));--spring:cubic-bezier(.2,1.25,.32,1);
+  position:fixed;inset:0;z-index:12;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#ghud[hidden]{display:none}
+body.capture #ghud{display:none}
+
+/* ── joystick: dark ring + frosted knob with four guide dots ── */
+.gh-joy{position:absolute;left:calc(48 * var(--pt));bottom:calc(48 * var(--pt));width:calc(136 * var(--pt));height:calc(136 * var(--pt));border-radius:50%;
+  display:grid;place-items:center;pointer-events:auto;touch-action:none;cursor:grab;
+  background:radial-gradient(circle,rgba(10,14,20,.5) 0 60%,rgba(28,34,44,.66) 74%,rgba(22,28,36,.6));
+  -webkit-backdrop-filter:blur(24px) saturate(1.2);backdrop-filter:blur(24px) saturate(1.2);
+  box-shadow:0 0 0 calc(14 * var(--pt)) rgba(255,255,255,.05),0 calc(18 * var(--pt)) calc(36 * var(--pt)) calc(-10 * var(--pt)) rgba(4,10,20,.55),inset 0 calc(1.5 * var(--pt)) 0 rgba(255,255,255,.16),inset 0 calc(-2 * var(--pt)) calc(6 * var(--pt)) rgba(0,0,0,.35);
+  transition:box-shadow .3s}
+.gh-joy:hover{box-shadow:0 0 0 calc(14 * var(--pt)) rgba(255,255,255,.09),0 calc(18 * var(--pt)) calc(36 * var(--pt)) calc(-10 * var(--pt)) rgba(4,10,20,.55),inset 0 calc(1.5 * var(--pt)) 0 rgba(255,255,255,.2),inset 0 calc(-2 * var(--pt)) calc(6 * var(--pt)) rgba(0,0,0,.35)}
+.gh-joy::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;transition:box-shadow .3s}
+.gh-joy:hover>i{transform:scale(1.03)}
+.gh-joy.on{cursor:grabbing}
+.gh-joy.on::after{box-shadow:0 0 0 calc(14 * var(--pt)) rgba(255,255,255,.12)}
+.gh-joy>i{position:relative;display:block;width:calc(100 * var(--pt));height:calc(100 * var(--pt));border-radius:50%;pointer-events:none;transition:transform .08s;
+  background:linear-gradient(165deg,rgba(255,255,255,.96),rgba(228,231,236,.9) 60%,rgba(206,211,218,.92));
+  box-shadow:0 calc(8 * var(--pt)) calc(16 * var(--pt)) calc(-4 * var(--pt)) rgba(0,0,0,.5),inset 0 calc(1.5 * var(--pt)) 0 rgba(255,255,255,.95),inset 0 calc(-2 * var(--pt)) calc(3 * var(--pt)) rgba(120,128,140,.25)}
+.gh-joy>i::before{content:"";position:absolute;inset:calc(12 * var(--pt));border-radius:50%;
+  background:linear-gradient(180deg,rgba(214,218,224,.9),rgba(234,236,240,.95));
+  box-shadow:inset 0 calc(2 * var(--pt)) calc(4 * var(--pt)) rgba(90,98,112,.22),0 calc(1 * var(--pt)) 0 rgba(255,255,255,.9)}
+.gh-joy>i::after{content:"";position:absolute;left:50%;top:50%;width:calc(6 * var(--pt));height:calc(6 * var(--pt));margin:calc(-3 * var(--pt)) 0 0 calc(-3 * var(--pt));border-radius:50%;
+  --r:calc(27 * var(--pt));background:transparent;
+  box-shadow:0 calc(-1 * var(--r)) 0 #fff,var(--r) 0 0 #fff,0 var(--r) 0 #fff,calc(-1 * var(--r)) 0 0 #fff;
+  filter:drop-shadow(0 0 calc(2 * var(--pt)) rgba(255,255,255,.9)) drop-shadow(0 calc(1 * var(--pt)) calc(1 * var(--pt)) rgba(80,90,110,.35))}
+
+/* ── up / down: the concept's glass icons (default · hover · pressed) on a frosted disc ── */
+.gh-vert{position:absolute;right:calc(48 * var(--pt));bottom:calc(56 * var(--pt));display:flex;flex-direction:column;gap:calc(12 * var(--pt))}
+.gh-vert span{width:calc(56 * var(--pt));height:calc(56 * var(--pt));border-radius:50%;display:grid;place-items:center;pointer-events:auto;touch-action:none;cursor:pointer;
+  background:rgba(22,28,36,.42);-webkit-backdrop-filter:blur(24px) saturate(1.2);backdrop-filter:blur(24px) saturate(1.2);
+  box-shadow:0 calc(10 * var(--pt)) calc(24 * var(--pt)) calc(-10 * var(--pt)) rgba(4,10,20,.5),inset 0 calc(1.5 * var(--pt)) 0 rgba(255,255,255,.16);transition:transform .3s var(--spring),background .2s}
+.gh-vert span:hover{background:rgba(40,48,60,.55)}
+.gh-vert span.on{transform:scale(.9);background:rgba(244,245,247,.3)}
+.gh-vert img{width:calc(40 * var(--pt));height:calc(40 * var(--pt));pointer-events:none}
+
+/* rooms: joystick stays for walking; no up/down */
+#ghud.interior .gh-vert{display:none}
+@media (prefers-reduced-motion:reduce){#ghud *{transition:none!important;animation:none!important}}

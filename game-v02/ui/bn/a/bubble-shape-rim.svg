@@ -1,0 +1,9 @@
+<svg width="724" height="306" viewBox="0 0 724 306" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rimGrad" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75"/>
+<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.18"/>
+</linearGradient>
+</defs>
+<path d="M724 149.317C724 244.804 638.334 305.5 354.5 305.5C70.6657 305.5 0 244.804 0 149.317C0 53.8302 75.6657 0 359.5 0C643.334 0 724 53.8302 724 149.317Z" fill="none" stroke="url(#rimGrad)" stroke-width="4"/>
+</svg>

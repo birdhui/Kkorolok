@@ -1,0 +1,1276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>꼬로록 오프닝</title>
+<style>
+:root{--sea:#0b4f8f;--abyss:#04122b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sea:#0b4f8f;--abyss:#04122b}}
+:root[data-theme="dark"]{--sea:#0b4f8f;--abyss:#04122b}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sea);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+body.mouse,body.mouse canvas{cursor:none}
+#fade{position:fixed;inset:0;z-index:20;background:var(--abyss);opacity:1;transition:opacity 1.8s cubic-bezier(.4,0,.2,1);pointer-events:none}
+#fade.off{opacity:0}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="fade"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ───────────────────────── 기본 설정 ───────────────────────── */
+const V3 = THREE.Vector3, Q = THREE.Quaternion;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .85;
+renderer.autoClear = false;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+let W = innerWidth, H = innerHeight;
+const clock = new THREE.Clock();
+
+// 입력 상태: 마우스(사용자 팔) / 터치(iPad)
+const ptr = { x: W * .55, y: H * .8, nx: 0, ny: 0, mouse: false, seen: false };
+const smooth = { nx: 0, ny: 0, vx: 0, vy: 0 }; // 패럴랙스용 스프링
+
+/* 공용 caustic 함수 (배경/캐릭터) */
+const CAUSTIC = `
+float caustic(vec2 uv, float t){
+  vec2 p = mod(uv*6.28318, 6.28318) - 250.0;
+  vec2 i = p; float c = 1.0; float inten = .005;
+  for(int n=0;n<4;n++){
+    float tt = t*(1.0-(3.5/float(n+1)));
+    i = p + vec2(cos(tt-i.x)+sin(tt+i.y), sin(tt-i.y)+cos(tt+i.x));
+    c += 1.0/length(vec2(p.x/(sin(i.x+tt)/inten), p.y/(cos(i.y+tt)/inten)));
+  }
+  c /= 4.0; c = 1.17 - pow(c, 1.4);
+  return clamp(pow(abs(c), 8.0), 0.0, 1.0);
+}`;
+const NOISE = `
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}`;
+
+
+async function loadGLB(name) {
+  const mod = await import('./' + name + '.glb.js');
+  const bin = atob(mod.default), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
+}
+
+/* ───────────────────────── 1. 배경 (고정) ───────────────────────── */
+const bgScene = new THREE.Scene();
+const bgCam = new THREE.PerspectiveCamera(45, W / H, .1, 60);
+
+const bgMat = new THREE.ShaderMaterial({
+  depthWrite: false, depthTest: false,
+  uniforms: { uTime: { value: 0 }, uRes: { value: new THREE.Vector2(W, H) }, uDepth: { value: 0 }, uAbyss: { value: (() => { const tx = new THREE.TextureLoader().load('abyss.jpg'); tx.colorSpace = THREE.NoColorSpace; tx.minFilter = THREE.LinearMipmapLinearFilter; return tx; })() }, uImg: { value: new THREE.Vector2(1505, 1033) } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, .9999, 1.); }`,
+  fragmentShader: `
+  precision highp float;
+  uniform float uTime; uniform vec2 uRes; uniform float uDepth; uniform sampler2D uAbyss; uniform vec2 uImg; varying vec2 vUv;
+  ${NOISE}
+  ${CAUSTIC}
+  void main(){
+    vec2 uv = vec2(vUv.x, vUv.y - uDepth*.9); float asp = uRes.x/uRes.y; vec2 p = vec2((uv.x-.5)*asp, uv.y);
+    float t = uTime;
+    // 깊이 그라데이션
+    vec3 deep = vec3(.012,.035,.07), low = vec3(.025,.07,.13), mid = vec3(.05,.13,.23), top = vec3(.09,.22,.36);
+    vec3 col = mix(deep, low, smoothstep(0., .38, uv.y));
+    col = mix(col, mid, smoothstep(.28, .72, uv.y));
+    col = mix(col, top, smoothstep(.70, 1.05, uv.y));
+    // 수면: 밝은 띠 대신, 위쪽이 살짝 밝아지고 가로로 길게 늘어난 잔물결이 희미하게 비침
+    float topZone = smoothstep(.62, 1.02, uv.y);
+    vec2 rp = vec2(p.x*1.6 + t*.015, uv.y*15. - t*.05);
+    float ripple = fbm(vec2(rp.x*1.2 + fbm(vec2(rp.x*.7, rp.y*.35))*1.8, rp.y));
+    ripple = smoothstep(.45, .85, ripple);
+    col += vec3(.20,.38,.52)*ripple*topZone*.10;
+    col += vec3(.16,.32,.46)*topZone*topZone*.10;
+    // 햇빛: 넓고 흐릿한 빛기둥이 천천히 일렁이며, 아래로 갈수록 자연스럽게 사라짐
+    vec2 S = vec2((.36-.5)*asp + sin(t*.05)*.05, 1.45);
+    vec2 d = p - S; float ang = atan(d.x, -d.y);
+    float r1 = noise(vec2(ang*5.5 + t*.020, t*.035));
+    float r2 = noise(vec2(ang*11. - t*.015, 5. + t*.05));
+    float r3 = noise(vec2(ang*23. + t*.03, 9. + t*.07));
+    float rays = pow(r1, 1.6)*.55 + pow(r2, 2.)*.30 + pow(r3, 2.5)*.15;
+    float fall = smoothstep(1.85, .25, length(d)) * smoothstep(-.05, .75, uv.y);
+    float spread = smoothstep(1.15, .0, abs(ang));                // 해가 있는 쪽으로 모이는 부채꼴
+    col += vec3(.32,.55,.70)*rays*fall*spread*.78;
+    col += vec3(.24,.45,.60)*exp(-length(d - vec2(0., .10))*1.4)*.26;   // 해 쪽의 넓은 산란광
+    // ── 심해 협곡 배경 (레퍼런스 이미지) — 하강할수록 가운데 심연으로 다가가며 어두워짐
+    {
+      float A = smoothstep(0., 1., uDepth);
+      float sa = uRes.x/uRes.y, ia = uImg.x/uImg.y;
+      vec2 cuv = vUv;                                              // cover 맞춤
+      if (sa > ia) cuv.y = (cuv.y - .5) * ia / sa + .5; else cuv.x = (cuv.x - .5) * sa / ia + .5;
+      vec2 cz = vec2(.50, .52);                                    // 심연 중심 (이미지 기준)
+      float zoom = mix(1.0, 2.6, A*A*(3.-2.*A)) + sin(t*.07)*.008; // 천천히 다가감
+      vec2 iuv = cz + (cuv - cz) / zoom;
+      iuv += vec2(sin(t*.11), cos(t*.09)) * .003;                  // 물속 미세한 흔들림
+      // 물결 굴절로 아주 살짝 일렁이게
+      iuv += (vec2(noise(iuv*14. + t*.15), noise(iuv*14. - t*.13)) - .5) * .0025;
+      vec3 img = texture2D(uAbyss, iuv).rgb;
+      img = pow(img, vec3(1.05));
+      float lum = dot(img, vec3(.3,.59,.11));
+      // 빛 받는 바위에 움직이는 카우스틱 (밝은 곳일수록 강하게)
+      float cst = caustic(iuv * vec2(ia, 1.) * 2.6 + vec2(t*.015, 0.), t*.24);
+      float cst2 = caustic(iuv * vec2(ia, 1.) * 4.3 + 2.3, t*.31);
+      float lit = smoothstep(.06, .30, lum);
+      img += vec3(.35,.75,.95) * pow(cst*.6 + cst2*.4, 1.3) * lit * mix(.55, .30, A);
+      // 빛줄기 일렁임 (오른쪽 위에서 들어오는 빛)
+      vec2 rp2 = iuv - vec2(.50, 1.08);
+      float ang2 = atan(rp2.x, -rp2.y);
+      float shaft = pow(noise(vec2(ang2*9. + t*.05, t*.07)), 2.) * smoothstep(.9, .1, length(rp2)) * smoothstep(.0, .5, lum + .15);
+      img += vec3(.12,.30,.40) * shaft * .35;
+      // 깊어질수록 빛이 사라지고 짙은 남색으로
+      img = mix(img, img * vec3(.35,.5,.75), A*.75);
+      col = img;
+    }
+    // 비네트 + 디더링
+    col *= mix(.72, 1.0, smoothstep(1.2, .3, length((vUv-vec2(.5,.5))*vec2(1.,1.1))));
+    col += (hash(gl_FragCoord.xy + fract(t)*91.) - .5)/180.;
+    col = mix(col, vec3(.006,.018,.045), smoothstep(.15, 1., uDepth)*.55);   // 깊어질수록 짙은 남색 (바닥 빛은 남김)
+    gl_FragColor = vec4(col, 1.);
+  }`
+});
+const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
+bgQuad.frustumCulled = false; bgQuad.renderOrder = -10;
+bgScene.add(bgQuad);
+
+/* 지형: 첨부 이미지(투명 PNG)를 화면 왼쪽 아래 기준으로 꽉 차게 배치.
+   멀리 있는 부분(가운데 골짜기 쪽)일수록 살짝 흐리게 + 물빛 안개를 섞어 공간감 */
+const terrainTex = new THREE.TextureLoader().load('terrain.png', (t) => { terrainU.uImg.value.set(t.image.width, t.image.height); });
+terrainTex.colorSpace = THREE.NoColorSpace; terrainTex.generateMipmaps = true; terrainTex.minFilter = THREE.LinearMipmapLinearFilter;
+const terrainU = { map: { value: terrainTex }, uRes: { value: new THREE.Vector2(W, H) }, uImg: { value: new THREE.Vector2(1672, 941) }, uTime: { value: 0 }, uDepth: { value: 0 } };
+const terrain = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: terrainU, transparent: true, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, .9998, 1.); }`,
+  fragmentShader: `
+    uniform sampler2D map; uniform vec2 uRes, uImg; uniform float uTime, uDepth; varying vec2 vUv;
+    void main(){
+      vec2 px = vUv*uRes - vec2(0., uDepth*uRes.y*1.3);
+      float s = max(uRes.x/uImg.x, uRes.y/uImg.y);
+      vec2 iu = px/(uImg*s);                       // 왼쪽 아래 기준
+      if(iu.x > 1. || iu.y > 1. || iu.y < 0.) discard;
+      // 멀리 있는 부분: 가운데~오른쪽, 그리고 화면 아래에서 조금 위 (가까운 왼쪽 큰 바위는 선명)
+      float far = smoothstep(.18, .58, iu.x) * mix(.55, 1., smoothstep(.04, .30, iu.y));
+      far = max(far, smoothstep(.55, .95, iu.y)*.6);
+      vec4 c = texture2D(map, iu, far*2.6);
+      // 블러를 조금 더 부드럽게 (주변 몇 점 평균)
+      vec2 o = far*vec2(2.5)/uImg;
+      c = c*.4 + (texture2D(map, iu + vec2(o.x,0.), far*2.6) + texture2D(map, iu - vec2(o.x,0.), far*2.6) + texture2D(map, iu + vec2(0.,o.y), far*2.6) + texture2D(map, iu - vec2(0.,o.y), far*2.6))*.15;
+      vec3 col = c.rgb/max(c.a, .001);
+      vec3 fogC = vec3(.05,.15,.27);
+      col = mix(col*vec3(.92,1.,1.08), fogC, far*.45);
+      col = mix(col, vec3(.006,.018,.045), uDepth*.8);
+      gl_FragColor = vec4(col, c.a*(1. - smoothstep(.55, 1., uDepth))*mix(1., smoothstep(0., .22, iu.y), step(.001, uDepth)));
+    }`
+}));
+terrain.frustumCulled = false; terrain.renderOrder = 5;
+// 지형 이미지는 사용하지 않음 (먼 심해 바닥으로 대체)
+terrain.visible = false;
+
+/* 크리스탈 해파리 (제공 모델: crystal_jellyfish_leptomedusae.glb) */
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const jellies = [];
+const JELLY_CFG = [
+  { x: -2.7, y: 1.0, z: -6, s: .55, tilt: .22, speed: .95, drift: .03 },
+  { x: -.5, y: .1, z: -9, s: .45, tilt: -.12, speed: 1.1, drift: -.02 },
+  { x: 1.0, y: 1.9, z: -11, s: .42, tilt: .08, speed: .85, drift: .015 },
+  { x: -1.2, y: -1.5, z: -12, s: .48, tilt: .2, speed: 1.05, drift: .02 },
+  { x: 2.8, y: -.4, z: -14, s: .58, tilt: -.25, speed: .9, drift: -.02 },
+  { x: -4.4, y: -1.1, z: -15, s: .58, tilt: .1, speed: .8, drift: .01 },
+  { x: 4.6, y: 2.5, z: -17, s: .62, tilt: -.1, speed: 1.0, drift: -.01 },
+  { x: -3.4, y: .2, z: -3.2, s: .28, tilt: .5, tiltX: .2, speed: 1.15, drift: .09, near: true }, // 카메라 가까이 지나가는 개체
+  { x: -1.6, y: .25, z: -2.0, s: .95, tilt: .3, tiltX: .15, speed: 1.0, drift: .55, near: true, big: true }, // 큰 해파리 — 계속 떠 있지 않고 가끔 한 번씩 화면을 가로질러 지나감 (아래 big 상태머신 참고)
+];
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.45)');
+  gr.addColorStop(.6, 'rgba(255,255,255,.10)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); return t;
+})();
+function setupJellies(gltf) {
+  const src = gltf.scene;
+  // 원본 크기 정규화: 갓(bell) 반지름 ≈ 2.6 → 1
+  const clip = gltf.animations[0];
+  JELLY_CFG.forEach((cfg, i) => {
+    const inst = cloneSkinned(src);
+    const mats = [];
+    inst.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      const m = o.material.clone();
+      m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
+      m.blending = THREE.AdditiveBlending;  // 투명한 크리스탈 느낌 + 물빛과 자연스럽게 섞이도록
+      m.color.multiplyScalar(1.6); m.color.r *= .85;   // 은은한 청백색 발광
+      m.userData.baseOpacity = m.opacity;
+      o.material = m; mats.push(m);
+    });
+    const g = new THREE.Group();
+    inst.scale.setScalar(1 / 2.6); inst.rotation.z = Math.PI / 2;
+    g.add(inst);
+    g.scale.setScalar(cfg.s);
+    g.position.set(cfg.x, cfg.y, cfg.z);
+    g.rotation.z = cfg.tilt; g.rotation.x = cfg.tiltX || 0;
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x6fd8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .4 }));
+    halo.scale.setScalar(2.6); halo.position.set(0, .25, 0); g.add(halo);
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xc8f2ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .35 }));
+    core.scale.setScalar(1.1); core.position.set(0, .3, 0); g.add(core);
+    bgScene.add(g);
+    const mx = new THREE.AnimationMixer(inst);
+    const act = mx.clipAction(clip); act.play();
+    act.time = Math.random() * clip.duration; act.timeScale = cfg.speed;
+    // 큰 해파리(cfg.big)는 상시 떠다니는 배경 무리와 달리 평소엔 완전히 숨어 있다가, 무작위 간격으로 한 번씩만
+    // 화면 가장자리에서 나타나 가로질러 지나간 뒤 다시 숨는다 (아래 메인 루프의 big 분기 참고).
+    const big = cfg.big ? { phase: 'wait', t: 0, waitFor: 5 + Math.random() * 6 } : null;
+    jellies.push({ g, cfg, mixer: mx, mats, halo, core, phase: Math.random() * 10, drift: cfg.drift, dur: clip.duration, big });
+  });
+}
+loadGLB('jellyfish').then(setupJellies).catch((e) => console.error(e));
+
+/* 부유물 + 기포 (GPU에서 시간 기반으로 이동) */
+function makeParticles(count, bubbles) {
+  const rnd = mulberry(bubbles ? 41 : 7);
+  const p = [], s = [], sp = [];
+  for (let i = 0; i < count; i++) {
+    const z = bubbles ? -1.5 - rnd() * 14 : -.9 - Math.pow(rnd(), .8) * 17;
+    const hh = Math.tan(22.5 * Math.PI / 180) * -z;
+    p.push((rnd() * 2 - 1) * hh * 2.0, (rnd() * 2 - 1) * hh * 1.3, z);
+    s.push(bubbles ? .015 + rnd() * .04 : .006 + Math.pow(rnd(), 3) * .03); sp.push(rnd());
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('aSize', new THREE.Float32BufferAttribute(s, 1));
+  g.setAttribute('aSeed', new THREE.Float32BufferAttribute(sp, 1));
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uPx: { value: H }, uBubble: { value: bubbles ? 1 : 0 }, uRise: { value: 0 }, uFwd: { value: 0 } },
+    vertexShader: `
+      attribute float aSize, aSeed; uniform float uTime, uPx, uBubble, uRise, uFwd; varying float vA; varying float vBlur;
+      void main(){
+        vec3 p = position; float hh = .4142*(-p.z);
+        float range = hh*2.6;
+        if(uBubble>.5){
+          p.y = mod(p.y + hh*1.3 + uTime*(.16+aSeed*.3) + uRise, range) - hh*1.3;
+          p.x += sin(uTime*(.8+aSeed) + aSeed*40.)*.05;
+        } else {
+          // 바다눈: 아주 천천히 가라앉으며 물살에 따라 좌우로 떠돎
+          p.y = mod(p.y + hh*1.3 - uTime*(.012+aSeed*.03) + uRise*(.9 + aSeed*.3), range) - hh*1.3;
+          p.x += sin(uTime*(.11+aSeed*.17) + aSeed*40.)*.22 + sin(uTime*.05 + aSeed*13.)*.35 + uTime*.008;
+          p.z += cos(uTime*(.09+aSeed*.13) + aSeed*21.)*.12;
+          p.x = mod(p.x + hh*2.2, hh*4.4) - hh*2.2;
+        }
+        { float zr = mod(-p.z - .9 - uFwd*(.75 + aSeed*.5), 17.); p.z = -.9 - zr; }   // 앞으로 나아가며 지나감
+        vec4 mv = modelViewMatrix*vec4(p,1.);
+        float dz = -mv.z;
+        vBlur = uBubble>.5 ? 0. : smoothstep(3.2, 1.0, dz);           // 카메라 가까운 입자는 흐릿하게
+        gl_PointSize = aSize*uPx/dz*1.1*(1. + vBlur*3.5);
+        float lit = .55 + .6*smoothstep(-hh, hh*1.2, p.y);             // 위쪽(햇빛)일수록 밝게
+        float tw = .7 + .3*sin(uTime*(.6+aSeed*1.3) + aSeed*60.);      // 느린 반짝임
+        vA = clamp(1.3 - dz/16., .12, 1.)*lit*(uBubble>.5 ? .6 : tw);
+        gl_Position = projectionMatrix*mv;
+      }`,
+    fragmentShader: `
+      uniform float uBubble; varying float vA; varying float vBlur;
+      void main(){
+        vec2 c = gl_PointCoord - .5; float d = length(c);
+        if(d>.5) discard;
+        float a;
+        if(uBubble>.5){
+          float ring = smoothstep(.5,.40,d)*smoothstep(.28,.44,d);
+          float hl = smoothstep(.16,.0,length(c-vec2(-.15,-.15)));
+          a = ring*.45 + hl*.6 + .03;
+        } else a = mix(smoothstep(.5,.12,d)*.75, smoothstep(.5,.0,d)*.16, vBlur);
+        gl_FragColor = vec4(vec3(.72,.88,.92)*a*vA, 1.);
+      }`
+  });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 10;
+  bgScene.add(pts); return m;
+}
+const snowMat = makeParticles(reduce ? 350 : 900, false);
+const bubbleMat = makeParticles(reduce ? 15 : 35, true);
+
+/* ───────────────────────── 2. 캐릭터 ───────────────────────── */
+const charScene = new THREE.Scene();
+const charCam = new THREE.PerspectiveCamera(30, W / H, .05, 50);
+const rig = new THREE.Group(); charScene.add(rig);  // 패럴랙스로 움직이는 그룹
+const holder = new THREE.Group(); rig.add(holder);   // 3/4 각도 + 부유
+
+// 수중 환경광 (그라데이션 env)
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec3 vP; void main(){ float h = normalize(vP).y;
+      vec3 c = mix(vec3(.05,.22,.5), vec3(.35,.75,.95), smoothstep(-.6,.9,h)); c += vec3(.8,1.,1.)*pow(max(h,0.),8.)*1.5;
+      gl_FragColor = vec4(c,1.); }`
+  }));
+  envScene.add(sky);
+  charScene.environment = pm.fromScene(envScene, .04).texture;
+}
+charScene.add(new THREE.HemisphereLight(0x7fb4dc, 0x050f22, .16));
+const sun = new THREE.DirectionalLight(0xe8f4ff, 2.5); sun.position.set(-3.4, 1.5, 1.0); charScene.add(sun);
+// 머리·귀·팔이 몸에 드리우는 부드러운 그림자
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0005; sun.shadow.normalBias = .015; sun.shadow.radius = 6;
+Object.assign(sun.shadow.camera, { left: -.8, right: .8, top: .8, bottom: -.8, near: .5, far: 8 }); sun.shadow.camera.updateProjectionMatrix();
+sun.target.position.set(0, .6, 0); charScene.add(sun.target);
+const rimL = new THREE.DirectionalLight(0x6fcff0, .9); rimL.position.set(2.0, 1.4, -2.4); charScene.add(rimL);
+const fillL = new THREE.DirectionalLight(0x6f9fd8, .14); fillL.position.set(2.2, .2, 1.6); charScene.add(fillL);
+
+const charUniforms = { uTime: { value: 0 }, uBlink: { value: 0 }, uCaustic: { value: 1 }, uShadeC: { value: new V3(0, .75, 0) }, uKeyDir: { value: new V3(-3.4, .9, 1.0).normalize() } };
+const bones = {};
+const restQ = {};
+const restL = {};
+const L_ARM_ALL = ['CC_Base_L_Clavicle','CC_Base_L_Upperarm','CC_Base_L_UpperarmTwist01','CC_Base_L_UpperarmTwist02','CC_Base_L_Forearm','CC_Base_L_ForearmTwist01','CC_Base_L_ForearmTwist02','CC_Base_L_ElbowShareBone','CC_Base_L_Hand'];
+const POSE_BONES = ['CC_Base_NeckTwist01','CC_Base_Head','CC_Base_L_Upperarm','CC_Base_L_Forearm','CC_Base_L_Hand','CC_Base_R_Upperarm','CC_Base_R_Forearm','CC_Base_R_Hand'];
+let mixer = null, charReady = false, armLen = { L1: .126, L2: .12 };
+const loader = new GLTFLoader();
+
+function plushify(mesh, blinkAttr, shade = false) {
+  const src = mesh.material;
+  const m = new THREE.MeshPhysicalMaterial({
+    map: src.map, color: src.color ? src.color.clone() : 0xffffff, roughness: .86, metalness: 0,
+    sheen: .2, sheenRoughness: .6, sheenColor: new THREE.Color(0x8fd8ff), envMapIntensity: .14, side: src.side
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = charUniforms.uTime; sh.uniforms.uBlink = charUniforms.uBlink; sh.uniforms.uCaustic = charUniforms.uCaustic;
+    sh.uniforms.uShadeC = charUniforms.uShadeC; sh.uniforms.uKeyDir = charUniforms.uKeyDir; sh.uniforms.uShadeOn = { value: shade ? 1 : 0 };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCPos;\nuniform float uBlink;\nattribute float aBlink;\nattribute vec3 aEyeC;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${blinkAttr ? 'transformed = mix(transformed, vec3(transformed.x, aEyeC.y, mix(transformed.z, aEyeC.z, .5)), uBlink*aBlink*.88);' : ''}`)
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>\nvCPos = (modelMatrix*vec4(transformed,1.)).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCPos;\nuniform float uTime;\nuniform float uCaustic;\nuniform vec3 uShadeC;\nuniform vec3 uKeyDir;\nuniform float uShadeOn;\n${CAUSTIC}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // 위에서 비스듬히 내려오는 햇빛을 표면에 투영 (세 채널을 살짝 어긋나게 → 물빛 분산)
+        vec2 cp = vec2(vCPos.x + vCPos.y*.35, vCPos.z + vCPos.y*.2)*2.6;
+        float ct = uTime*.55;
+        vec3 cst = vec3(caustic(cp + vec2(.004,0.), ct), caustic(cp, ct), caustic(cp - vec2(.004,0.), ct));
+        cst = pow(cst, vec3(.8));
+        float cmask = (.30 + .70*smoothstep(-.35, .85, normal.y)) * (.55 + .45*smoothstep(.2, 1.1, vCPos.y));
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(.75,.97,1.) * cst * .75 * cmask * uCaustic;
+        totalEmissiveRadiance += vec3(.35,.75,1.) * cst.g * .10 * cmask * uCaustic;`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        // 아래를 향한 면(턱 밑, 겨드랑이, 몸 아래쪽)은 주변광을 덜 받음
+        float aoDown = mix(.45, 1., smoothstep(-.75, .35, normal.y));
+        reflectedLight.indirectDiffuse *= aoDown; reflectedLight.indirectSpecular *= mix(.6, 1., aoDown);`)
+      .replace('#include <opaque_fragment>', `
+        // 캐릭터 전체(얼굴 포함)에 빛 방향을 따라 밝은 쪽 → 어두운 쪽으로 이어지는 큰 명암
+        if (uShadeOn > .5) {
+          float sd = dot(vCPos - uShadeC, uKeyDir);
+          float big = smoothstep(-.34, .22, sd);
+          outgoingLight *= mix(.40, 1.0, big);
+          // 둥근 입체감: 시선과 비스듬한 외곽일수록 어둡게 (빛 받는 쪽은 덜)
+          float ndv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.);
+          outgoingLight *= mix(.50, 1., pow(ndv, .55));
+          // 물속 산란광이 외곽 윗부분에 은은하게 감김
+          outgoingLight += vec3(.10,.24,.36) * pow(1. - ndv, 3.) * (.35 + .65*smoothstep(-.3, .8, normal.y));
+          // 수중 색감: 푸른 톤으로 눌러주고 주변 물빛과 섞기 (얼굴만 튀지 않게)
+          float lum = dot(outgoingLight, vec3(.3,.59,.11));
+          outgoingLight = mix(outgoingLight, vec3(lum)*vec3(.80,.92,1.05), .14);
+          outgoingLight = mix(outgoingLight*vec3(.80,.90,1.0), vec3(.05,.14,.25), .16);
+        }
+        #include <opaque_fragment>`);
+  };
+  mesh.material = m;
+}
+
+loadGLB('player').then((gltf) => {
+  const model = gltf.scene;
+  model.traverse((o) => {
+    if (o.isBone) bones[o.name] = o;
+    if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; }
+  });
+  // (머리 웨이트는 Blender에서 머리 뼈 100%로 정리된 모델을 사용)
+  // 깜빡임: 얼굴의 진한 색(눈) 정점 찾기
+  model.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    let blink = false;
+    try { blink = setupBlink(o); } catch (e) { blink = false; }
+    plushify(o, blink, true);
+  });
+  holder.add(model);
+  // 뻗은 왼팔은 헬멧 유리보다 앞에 보이도록 같은 뼈를 쓰는 복제본을 나중에 그림
+  { const meshes = []; model.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
+    for (const o of meshes) {
+      const g = o.geometry, J = g.attributes.skinIndex, Wt = g.attributes.skinWeight, Pp = g.attributes.position, n = J.count;
+      const lset = new Set(o.skeleton.bones.map((b, i) => /_L_(Upperarm|Forearm|Hand|Elbow)/.test(b.name) ? i : -1).filter(i => i >= 0));
+      const par = new Int32Array(n).map((_, i) => i), find = (x) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+      const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+      const idx = g.index.array, key = new Map();
+      for (let i = 0; i < idx.length; i += 3) { uni(idx[i], idx[i + 1]); uni(idx[i], idx[i + 2]); }
+      for (let i = 0; i < n; i++) { const k = Pp.getX(i).toFixed(4) + ',' + Pp.getY(i).toFixed(4) + ',' + Pp.getZ(i).toFixed(4); if (key.has(k)) uni(i, key.get(k)); else key.set(k, i); }
+      const sum = new Map();
+      for (let i = 0; i < n; i++) { let w = 0; for (let k = 0; k < 4; k++) if (lset.has(J.getComponent(i, k))) w += Wt.getComponent(i, k);
+        const r = find(i), a = sum.get(r) || [0, 0]; a[0] += w; a[1]++; sum.set(r, a); }
+      const keep = []; for (let i = 0; i < idx.length; i += 3) { const a = sum.get(find(idx[i])); if (a[0] / a[1] > .5) keep.push(idx[i], idx[i + 1], idx[i + 2]); }
+      if (!keep.length) continue;
+      const g2 = new THREE.BufferGeometry(); for (const nm in g.attributes) g2.setAttribute(nm, g.attributes[nm]); g2.setIndex(keep);
+      const ovMat = o.material.clone(); ovMat.onBeforeCompile = o.material.onBeforeCompile; ovMat.customProgramCacheKey = () => 'armov'; ovMat.transparent = true; ovMat.opacity = 1; ovMat.depthFunc = THREE.LessEqualDepth;   // 투명 객체로 분류 → 헬멧 유리 다음에 그려짐
+      const ov = new THREE.SkinnedMesh(g2, ovMat); ov.bind(o.skeleton, o.bindMatrix); ov.frustumCulled = false; ov.renderOrder = 30;
+      ov.userData.armOverlay = o; o.parent.add(ov); armOverlays.push(ov);
+    } }
+  mixer = new THREE.AnimationMixer(model);
+  const idle = gltf.animations.find(a => /Idle/i.test(a.name)) || gltf.animations[0];
+  // 첫 화면: 다리 수영 없이 기본 자세로 둥둥 떠 있기 (하강 장면에서 수영 애니메이션 사용 예정)
+  { const sw = gltf.animations.find(a => /Swim_Forward/i.test(a.name)) || idle;
+    desc.swim = mixer.clipAction(sw); desc.swim.play(); desc.swim.setEffectiveWeight(0); desc.swim.timeScale = .8; }
+  model.updateMatrixWorld(true);
+  const p = (n) => bones[n].getWorldPosition(new V3());
+  armLen.L1 = p('CC_Base_L_Upperarm').distanceTo(p('CC_Base_L_Forearm'));
+  armLen.L2 = p('CC_Base_L_Forearm').distanceTo(p('CC_Base_L_Hand'));
+  for (const n of POSE_BONES) if (bones[n]) restQ[n] = bones[n].quaternion.clone();
+  for (const n of L_ARM_ALL) if (bones[n]) restL[n] = bones[n].quaternion.clone();
+  headBindInv = bones.CC_Base_Head.getWorldQuaternion(new Q()).invert();   // 기본 자세에서 얼굴은 +Z 방향
+  charReady = true;
+  loadGLB('helmet').then((h) => fitHelmet(h, model)).catch((e) => console.error(e));
+  window.__k = { bones, model, gltf };
+  layout();
+  requestAnimationFrame(() => document.getElementById('fade').classList.add('off'));
+}).catch((e) => { console.error(e); document.getElementById('fade').classList.add('off'); });
+
+/* 유리 헬멧: 머리(후드·귀) 크기를 재서 감싸도록 맞추고 머리 뼈에 붙임 */
+function helmetMat(side, baseA, rimA) {
+  const m = new THREE.MeshPhysicalMaterial({
+    color: 0xcfe9ff, metalness: 0, roughness: .02, transparent: true, side, depthWrite: false,
+    clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 2.2, ior: 1.5, specularIntensity: 1,
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      vec3 Nn = normalize(normal), Vv = normalize(vViewPosition);
+      float fr = pow(1. - abs(dot(Nn, Vv)), 2.2);
+      vec3 R = reflect(-Vv, Nn);
+      float sp1 = pow(max(dot(R, normalize(vec3(-.55,.6,.6))), 0.), 160.);
+      float sp2 = pow(max(dot(R, normalize(vec3(.4,.8,.3))), 0.), 50.)*.35;
+      gl_FragColor.rgb = gl_FragColor.rgb*.55 + vec3(.50,.78,1.)*fr*.85 + vec3(1.)*(sp1 + sp2);
+      gl_FragColor.a = clamp(mix(${baseA.toFixed(2)}, ${rimA.toFixed(2)}, fr) + (sp1 + sp2)*.9, 0., 1.);`);
+  };
+  return m;
+}
+function fitHelmet(gltf, model) {
+  let src = null; gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+  if (!src) return;
+  const g = src.geometry.clone(); g.computeBoundingBox();
+  const hb = g.boundingBox, hc = hb.getCenter(new V3()), hs = hb.getSize(new V3());
+  g.translate(-hc.x, -(hb.min.y + hs.y * .38), -hc.z);           // 돔의 중심을 원점으로 (열린 쪽은 -Y)
+  const domeR = Math.max(hs.x, hs.z) / 2;
+  // 머리(후드·귀·얼굴) 정점의 실제 위치로 크기·중심 측정
+  const box = new THREE.Box3(), v = new V3(), headB = bones.CC_Base_Head;
+  model.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const hi = o.skeleton.bones.indexOf(headB), J = o.geometry.attributes.skinIndex, W2 = o.geometry.attributes.skinWeight;
+    for (let i = 0; i < J.count; i++) if (J.getX(i) === hi && W2.getX(i) > .99) {
+      v.fromBufferAttribute(o.geometry.attributes.position, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); box.expandByPoint(v); }
+  });
+  if (box.isEmpty()) return;
+  const center = box.getCenter(new V3()), size = box.getSize(new V3());
+  const R = Math.max(size.x, size.y, size.z) * .5 * 1.01;         // 귀까지 감싸는 반지름
+  // 레퍼런스처럼 거의 완전한 구(버블) + 아랫단은 목에 맞게 오므림
+  const bubble = new THREE.SphereGeometry(1, 72, 56);   // 아랫단까지 완전한 구
+
+  const helmet = new THREE.Group();
+  const back = new THREE.Mesh(bubble, helmetMat(THREE.BackSide, .04, .22)); back.renderOrder = 20;
+  const front = new THREE.Mesh(bubble, helmetMat(THREE.FrontSide, .06, .7));
+  front.material.depthTest = false;   // 구 전체가 항상 몸 앞에 보이도록 front.renderOrder = 21;
+  helmet.add(back, front);
+  const hsS = R / domeR;
+  helmet.scale.setScalar(R);
+  // 열린 쪽(-Y)이 목 방향을 향하도록
+  const neck = (bones.CC_Base_NeckTwist01 || bones.CC_Base_Spine02).getWorldPosition(new V3());
+  const down = neck.sub(center).normalize();
+  helmet.quaternion.setFromUnitVectors(new V3(0, -1, 0), down);
+  helmet.position.copy(center).addScaledVector(down, -R * .06);   // 살짝 위로
+  // 귀 끝이 헬멧 밖으로 나가지 않도록 구 안쪽으로 부드럽게 접어 넣음 (머리 뼈에 100% 붙은 정점만)
+  { const C = helmet.position.clone(), lim = R * .93, soft = R * .80, M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), w = new V3();
+    model.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      const sk = o.skeleton, hi = sk.bones.indexOf(headB); if (hi < 0) return;
+      M.copy(o.matrixWorld).multiply(o.bindMatrixInverse).multiply(headB.matrixWorld).multiply(sk.boneInverses[hi]).multiply(o.bindMatrix);
+      Mi.copy(M).invert();
+      const P = o.geometry.attributes.position, J = o.geometry.attributes.skinIndex, Wt = o.geometry.attributes.skinWeight;
+      let moved = 0;
+      for (let i = 0; i < P.count; i++) {
+        if (J.getX(i) !== hi || Wt.getX(i) < .99) continue;
+        w.fromBufferAttribute(P, i).applyMatrix4(M);
+        const d = w.distanceTo(C); if (d <= soft) continue;
+        const nd = soft + (lim - soft) * (1 - Math.exp(-(d - soft) / (lim - soft)));
+        w.sub(C).multiplyScalar(nd / d).add(C).applyMatrix4(Mi);
+        P.setXYZ(i, w.x, w.y, w.z); moved++;
+      }
+      if (moved) P.needsUpdate = true;
+    }); }
+  charScene.add(helmet); headB.attach(helmet);                   // 머리를 따라 움직이도록
+  window.__helmet = { R, center: center.toArray(), size: size.toArray() };
+}
+
+function setupBlink(mesh) {
+  const g = mesh.geometry, map = mesh.material.map;
+  if (!map || !map.image || !g.attributes.uv) return false;
+  const img = map.image, cv = document.createElement('canvas');
+  cv.width = img.width; cv.height = img.height;
+  const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+  const data = cx.getImageData(0, 0, cv.width, cv.height).data;
+  const uv = g.attributes.uv, pos = g.attributes.position, n = pos.count;
+  const dark = new Uint8Array(n);
+  let maxY = -1e9, minY = 1e9;
+  for (let i = 0; i < n; i++) { const y = pos.getY(i); maxY = Math.max(maxY, y); minY = Math.min(minY, y); }
+  for (let i = 0; i < n; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    const px = Math.min(cv.width - 1, Math.max(0, Math.floor(u * cv.width)));
+    const py = Math.min(cv.height - 1, Math.max(0, Math.floor((map.flipY ? 1 - v : v) * cv.height)));
+    const k = (py * cv.width + px) * 4;
+    const lum = (data[k] * .3 + data[k + 1] * .59 + data[k + 2] * .11);
+    if (lum < 60) dark[i] = 1;
+  }
+  // 진한 정점을 좌우로 나눠 눈 두 개 찾기 (가장 위쪽 클러스터)
+  const idx = []; for (let i = 0; i < n; i++) if (dark[i]) idx.push(i);
+  if (idx.length < 6) return false;
+  let topY = -1e9; for (const i of idx) topY = Math.max(topY, pos.getY(i));
+  const eyeIdx = idx.filter(i => pos.getY(i) > topY - (maxY - minY) * .06 && Math.abs(pos.getX(i)) > .01);
+  if (eyeIdx.length < 4) return false;
+  const centers = { L: new V3(), R: new V3(), nL: 0, nR: 0 };
+  for (const i of eyeIdx) { const s = pos.getX(i) > 0 ? 'L' : 'R'; centers[s].add(new V3(pos.getX(i), pos.getY(i), pos.getZ(i))); centers['n' + s]++; }
+  if (!centers.nL || !centers.nR) return false;
+  centers.L.divideScalar(centers.nL); centers.R.divideScalar(centers.nR);
+  const aBlink = new Float32Array(n), aEyeC = new Float32Array(n * 3);
+  for (const i of eyeIdx) { const c = pos.getX(i) > 0 ? centers.L : centers.R; aBlink[i] = 1; aEyeC.set([c.x, c.y, c.z], i * 3); }
+  g.setAttribute('aBlink', new THREE.BufferAttribute(aBlink, 1));
+  g.setAttribute('aEyeC', new THREE.BufferAttribute(aEyeC, 3));
+  window.__blink = { count: eyeIdx.length, L: centers.L.toArray(), R: centers.R.toArray() };
+  return true;
+}
+
+/* 뼈 조준 / 2-bone IK */
+const _a = new V3(), _b = new V3(), _c = new V3(), _q = new Q(), _q2 = new Q(), _qi = new Q();
+function aimBone(bone, childPos, dirWorld, w = 1) {
+  bone.getWorldPosition(_a);
+  _b.copy(childPos).sub(_a).normalize();
+  _q.setFromUnitVectors(_b, _c.copy(dirWorld).normalize());
+  if (w < 1) _q.copy(_qi.identity().slerp(_q, w));
+  bone.getWorldQuaternion(_q2);
+  _q2.premultiply(_q);
+  bone.parent.getWorldQuaternion(_q).invert();
+  bone.quaternion.copy(_q.multiply(_q2));
+  bone.updateMatrixWorld(true);
+}
+const _S = new V3(), _T = new V3(), _E = new V3(), _d = new V3(), _pole = new V3(), _tmp = new V3();
+function ik(side, target, poleDir, w, B = bones, LL = armLen) {
+  const up = B[`CC_Base_${side}_Upperarm`], fo = B[`CC_Base_${side}_Forearm`], ha = B[`CC_Base_${side}_Hand`];
+  if (!up || !fo || !ha) return;
+  up.getWorldPosition(_S);
+  const { L1, L2 } = LL;
+  _d.copy(target).sub(_S); let dist = THREE.MathUtils.clamp(_d.length(), .02, (L1 + L2) * .995); _d.normalize();
+  const a = (L1 * L1 + dist * dist - L2 * L2) / (2 * dist), h = Math.sqrt(Math.max(L1 * L1 - a * a, 0));
+  _pole.copy(poleDir).addScaledVector(_d, -poleDir.dot(_d)).normalize();
+  _E.copy(_S).addScaledVector(_d, a).addScaledVector(_pole, h);
+  const cp = fo.getWorldPosition(new V3());
+  aimBone(up, cp, _tmp.copy(_E).sub(_S), w);
+  const fp = fo.getWorldPosition(new V3()), hp = ha.getWorldPosition(new V3());
+  aimBone(fo, hp, _tmp.copy(_S).addScaledVector(_d, dist).sub(fp), w);
+}
+function rotateWorld(bone, euler, w = 1) {
+  _q.setFromEuler(euler); if (w < 1) _q.copy(_qi.identity().slerp(_q, w));
+  bone.getWorldQuaternion(_q2); _q2.premultiply(_q);
+  bone.parent.getWorldQuaternion(_q).invert();
+  bone.quaternion.copy(_q.multiply(_q2)); bone.updateMatrixWorld(true);
+}
+
+/* ───────────────────────── 3. 타이틀 로고 (입체 젤리) ─────────────────────────
+   logo.png의 글자 모양을 따라 거리장(distance field)을 만들고, 그 값을 둥근 높이로 부풀려
+   앞·뒤·옆면이 닫힌 3D 메시를 만든다. 반투명 젤리 재질 + 스튜디오 반사로 말랑한 입체감. */
+const uiScene = new THREE.Scene();
+const uiCam = new THREE.PerspectiveCamera(30, W / H, .1, 60);
+uiCam.position.set(0, 0, 10);
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  uiScene.environment = pm.fromScene(new RoomEnvironment(), .03).texture;
+}
+uiScene.add(new THREE.HemisphereLight(0xdff4ff, 0x1a3a66, .6));
+{ const k = new THREE.DirectionalLight(0xffffff, 3.2); k.position.set(-3, 5, 6); uiScene.add(k);
+  const r = new THREE.DirectionalLight(0x7fd8ff, 1.6); r.position.set(4, -1, -3); uiScene.add(r); }
+let logoAspect = 900 / 573;
+const logoUniforms = { uIn: { value: 0 } };
+const logoGroup = new THREE.Group(); uiScene.add(logoGroup);
+const logoShadow = new THREE.Object3D();   // (예전 그림자 자리 – 호환용)
+const logo = new THREE.Group(); logoGroup.add(logo);
+const logoShadowScene = new THREE.Scene();
+const logoShadowTex = new THREE.TextureLoader().load('logo.png'); logoShadowTex.colorSpace = THREE.NoColorSpace;
+const logoShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: logoShadowTex }, uIn: logoUniforms.uIn },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D map; uniform float uIn; varying vec2 vUv;
+    void main(){ float a = texture2D(map, vUv, 5.0).a; gl_FragColor = vec4(vec3(.0,.04,.10), a*.16*uIn); }`
+}));
+logoShadowScene.add(logoShadowMesh);
+const logoPieces = [];
+
+// 유리 재질: 화면(배경+캐릭터)을 복사한 텍스처를 법선 방향으로 굴절시켜 비춰 보이게 하고,
+// 그 위에 환경 반사 · 프레넬 · 또렷한 하이라이트를 얹는다.
+const screenU = { value: new THREE.FramebufferTexture(Math.max(1, innerWidth), Math.max(1, innerHeight)) };
+const screenRes = new THREE.Vector2(1, 1);
+function glassMat() {
+  const m = new THREE.MeshPhysicalMaterial({
+    color: 0x000000, metalness: 0, roughness: .015, side: THREE.FrontSide,
+    clearcoat: 1, clearcoatRoughness: .01, envMapIntensity: 2.4, specularIntensity: 1, ior: 1.5,
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uIn = logoUniforms.uIn; sh.uniforms.uScreen = screenU; sh.uniforms.uRes = { value: screenRes };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uIn; uniform sampler2D uScreen; uniform vec2 uRes;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        vec3 Nn = normalize(normal), Vv = normalize(vViewPosition);
+        float cosT = abs(dot(Nn, Vv));
+        float F = .04 + .96*pow(1. - cosT, 4.);                 // 유리 프레넬
+        vec2 suv = gl_FragCoord.xy / uRes;
+        // 굴절: 기울어진 면일수록 배경이 크게 휘고, 색이 살짝 갈라짐
+        vec2 off = Nn.xy * (.018 + .05*(1. - cosT));
+        vec3 refr = vec3(texture2D(uScreen, suv - off).r, texture2D(uScreen, suv - off*1.05).g, texture2D(uScreen, suv - off*1.11).b);
+        refr = refr*vec3(1.02,1.07,1.10) + vec3(.012,.022,.03);   // 몸통은 맑게 비침 (가독성은 테두리·반사광으로)
+        vec3 R = reflect(-Vv, Nn);
+        float sp1 = pow(max(dot(R, normalize(vec3(-.45,.75,.5))), 0.), 220.);
+        float sp2 = pow(max(dot(R, normalize(vec3(.55,.3,.75))), 0.), 90.)*.5;
+        float edge = smoothstep(.35, .02, cosT);                 // 두께가 보이는 테두리
+        vec3 col = refr*(1. - F*.6) + gl_FragColor.rgb*(.08 + F*.9) + vec3(1.)*(sp1 + sp2);
+        col = mix(col, col*vec3(.70,.85,.95) + vec3(.25,.42,.55)*edge, edge*.45);
+        col += vec3(.75,.93,1.)*pow(1. - cosT, 5.)*.9;           // 테두리에 맺히는 빛 (윤곽 또렷하게)
+        vec3 bare = texture2D(uScreen, suv).rgb;
+        gl_FragColor = vec4(mix(bare, col, uIn), 1.);`);
+  };
+  return m;
+}
+
+function buildInflatedLogo(img) {
+  logoAspect = img.width / img.height;
+  const GW = 520, GH = Math.round(GW / logoAspect);
+  const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH;
+  const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, GW, GH);
+  const px = cx.getImageData(0, 0, GW, GH).data;
+  const N = GW * GH, inside = new Uint8Array(N), D = new Float32Array(N);
+  for (let i = 0; i < N; i++) { inside[i] = px[i * 4 + 3] > 120 ? 1 : 0; D[i] = inside[i] ? 1e9 : 0; }
+  // 챔퍼 거리 변환 (글자 안쪽 → 가장 가까운 바깥까지의 거리)
+  const R2 = Math.SQRT2;
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const i = y * GW + x; if (!D[i]) continue;
+    let v = D[i];
+    if (x > 0) v = Math.min(v, D[i - 1] + 1); else v = Math.min(v, 1);
+    if (y > 0) { v = Math.min(v, D[i - GW] + 1); if (x > 0) v = Math.min(v, D[i - GW - 1] + R2); if (x < GW - 1) v = Math.min(v, D[i - GW + 1] + R2); } else v = Math.min(v, 1);
+    D[i] = v; }
+  for (let y = GH - 1; y >= 0; y--) for (let x = GW - 1; x >= 0; x--) { const i = y * GW + x; if (!D[i]) continue;
+    let v = D[i];
+    if (x < GW - 1) v = Math.min(v, D[i + 1] + 1); else v = Math.min(v, 1);
+    if (y < GH - 1) { v = Math.min(v, D[i + GW] + 1); if (x < GW - 1) v = Math.min(v, D[i + GW + 1] + R2); if (x > 0) v = Math.min(v, D[i + GW - 1] + R2); } else v = Math.min(v, 1);
+    D[i] = v; }
+  const ds = []; for (let i = 0; i < N; i++) if (inside[i]) ds.push(D[i]);
+  ds.sort((a, b) => a - b); const Rm = Math.max(4, ds[Math.floor(ds.length * .97)]);
+  // 둥근(풍선) 단면 높이 + 부드럽게
+  let Hh = new Float32Array(N);
+  const Bv = Rm * .55;
+  for (let i = 0; i < N; i++) if (inside[i]) { const d = Math.max(0, D[i] - .35); const u = Math.min(d / Rm, 1); Hh[i] = Rm * (.62 * Math.sqrt(Math.max(0, 1 - (1 - Math.min(d / Bv, 1)) ** 2)) + .38 * (1 - (1 - u) * (1 - u))); }
+  for (let pass = 0; pass < 5; pass++) {
+    const T = new Float32Array(N);
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const i = y * GW + x; if (!inside[i]) continue;
+      let s2 = 0, c = 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const xx = x + ox, yy = y + oy;
+        if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const j = yy * GW + xx; s2 += inside[j] ? Hh[j] : 0; c++; }
+      T[i] = Math.min(Hh[i], s2 / c) * .5 + Hh[i] * .5; }
+    Hh = T;
+  }
+  // 메시: 앞면 + 뒷면 + 옆면
+  const colCov = new Float32Array(GW); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) colCov[x] += inside[y * GW + x];
+  const minIn = (a, b) => { let bi = a, bv = 1e9; for (let x = a; x < b; x++) if (colCov[x] < bv) { bv = colCov[x]; bi = x; } return bi; };
+  const cut1 = minIn(Math.floor(GW * .28), Math.floor(GW * .45)), cut2 = minIn(Math.floor(GW * .58), Math.floor(GW * .74));
+  const RANGES = [[0, cut1], [cut1, cut2], [cut2, GW]];
+  // 연결된 덩어리 단위로 글자를 배정 (덩어리 중심이 속한 범위)
+  const lab = new Int32Array(N).fill(-1), owner = new Int8Array(N).fill(-1);
+  { let nl = 0; const st = [];
+    for (let i0 = 0; i0 < N; i0++) { if (!inside[i0] || lab[i0] >= 0) continue;
+      const members = []; st.push(i0); lab[i0] = nl; let sx = 0;
+      while (st.length) { const i = st.pop(); members.push(i); sx += i % GW;
+        const x = i % GW, y = (i / GW) | 0;
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const j = yy * GW + xx;
+          if (inside[j] && lab[j] < 0) { lab[j] = nl; st.push(j); } } }
+      const cxm = sx / members.length, k = cxm < cut1 ? 0 : cxm < cut2 ? 1 : 2;
+      for (const i of members) owner[i] = k; nl++; } }
+  let curK = 0;
+  const own = (x, y) => owner[y * GW + x] === curK;
+  const qIn = (x, y) => x >= 0 && y >= 0 && x < GW - 1 && y < GH - 1 && own(x, y) && own(x + 1, y) && own(x, y + 1) && own(x + 1, y + 1);
+  const fMat = glassMat();
+  for (let k = 0; k < 3; k++) {
+  curK = k;
+  const fId = new Int32Array(N).fill(-1), bId = new Int32Array(N).fill(-1);
+  const pos = [], nor = [], idx = [];
+  const Aa = (x, y) => { x = Math.max(0, Math.min(GW - 1, x)); y = Math.max(0, Math.min(GH - 1, y)); return px[(y * GW + x) * 4 + 3] / 255; };
+  const Hs = (x, y) => { x = Math.max(0, Math.min(GW - 1, x)); y = Math.max(0, Math.min(GH - 1, y)); return Hh[y * GW + x]; };
+  // 거리장 기울기(옆면 법선용)
+  const Dg = (x, y) => { x = Math.max(0, Math.min(GW - 1, x)); y = Math.max(0, Math.min(GH - 1, y)); return inside[y * GW + x] ? D[y * GW + x] : 0; };
+  const sc = 1 / GW, depth = 1.15, back = .9;
+  const sideId = new Int32Array(N).fill(-1);
+  const vtx = (x, y) => {
+    const i = y * GW + x;
+    if (fId[i] < 0) {
+      // 가장자리 정점은 실제 윤곽선(알파 .5)으로 미세 이동 → 계단 없는 매끈한 외곽
+      let ox = 0, oy = 0;
+      const gx = (Aa(x + 1, y) - Aa(x - 1, y)) * .5, gy = (Aa(x, y + 1) - Aa(x, y - 1)) * .5, gl = Math.hypot(gx, gy);
+      if (gl > .02 && D[i] < 3) { const tt = Math.max(-1.2, Math.min(1.2, (Aa(x, y) - .5) / gl)); ox = -gx / gl * tt; oy = -gy / gl * tt; }
+      const X = ((x + ox) / (GW - 1) - .5), Y = (.5 - (y + oy) / (GH - 1)) / logoAspect, h = Hh[i] * sc * depth;
+      // 높이장 기울기로 부드러운 법선
+      const hx = (Hs(x + 1, y) - Hs(x - 1, y)) * .5 * depth, hy = (Hs(x, y + 1) - Hs(x, y - 1)) * .5 * depth;
+      const nf = new V3(-hx, hy, 1).normalize(), nb = new V3(-hx * back, hy * back, -1).normalize();
+      fId[i] = pos.length / 3; pos.push(X, Y, h); nor.push(nf.x, nf.y, nf.z);
+      bId[i] = pos.length / 3; pos.push(X, Y, -h * back); nor.push(nb.x, nb.y, nb.z);
+      // 옆면용 정점(바깥 방향 법선)
+      const dx = (Dg(x + 1, y) - Dg(x - 1, y)), dy = (Dg(x, y + 1) - Dg(x, y - 1));
+      const ns = new V3(-dx, dy, 0); if (ns.lengthSq() < 1e-6) ns.set(0, 0, 1); ns.normalize();
+      sideId[i] = pos.length / 3; pos.push(X, Y, h); nor.push(ns.x * .8 + nf.x * .2, ns.y * .8 + nf.y * .2, nf.z * .2);
+      pos.push(X, Y, -h * back); nor.push(ns.x * .8 + nb.x * .2, ns.y * .8 + nb.y * .2, nb.z * .2);
+    }
+    return i;
+  };
+  for (let y = 0; y < GH - 1; y++) for (let x = 0; x < GW - 1; x++) {
+    if (!qIn(x, y)) continue;
+    const a = vtx(x, y), b = vtx(x + 1, y), c = vtx(x, y + 1), d = vtx(x + 1, y + 1);
+    idx.push(fId[a], fId[c], fId[b], fId[b], fId[c], fId[d]);
+    idx.push(bId[a], bId[b], bId[c], bId[b], bId[d], bId[c]);
+    // 경계 → 옆면으로 앞뒤를 이어 닫기
+    const wall = (p, q) => { const pf = sideId[p], pb = pf + 1, qf = sideId[q], qb = qf + 1; idx.push(pf, pb, qf, qf, pb, qb); };
+    if (!qIn(x, y - 1)) wall(b, a);
+    if (!qIn(x, y + 1)) wall(c, d);
+    if (!qIn(x - 1, y)) wall(a, c);
+    if (!qIn(x + 1, y)) wall(d, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  // 글자마다 자기 중심을 기준으로 따로 움직이도록
+  g.computeBoundingBox(); const ctr = g.boundingBox.getCenter(new V3()); ctr.z = 0;
+  g.translate(-ctr.x, -ctr.y, 0);
+  ctr.x *= 1.16;   // 글자 사이를 띄워서 각자 떨어져 보이게
+  const piece = new THREE.Group(); piece.position.copy(ctr); piece.userData.base = ctr.clone();
+  const frontM = new THREE.Mesh(g, fMat);
+  piece.add(frontM); logo.add(piece); logoPieces.push(piece);
+  }
+  layout();
+}
+{ const img = new Image(); img.onload = () => buildInflatedLogo(img); img.src = 'logo.png'; }
+const logoBase = { x: 0, y: 0, w: 0 };
+
+/* ───────────────────────── 4. 사용자의 팔 (마우스) ───────────────────────── */
+const armScene = new THREE.Scene();
+const armCam = new THREE.PerspectiveCamera(40, W / H, .05, 20);
+armScene.environment = charScene.environment;
+armScene.add(new THREE.HemisphereLight(0x9fd4f0, 0x0b2448, .6));
+{ const s = new THREE.DirectionalLight(0xe6f6ff, 1.4); s.position.set(-1.5, 3, 1.5); armScene.add(s);
+  const r = new THREE.DirectionalLight(0x7fe6ff, 1.6); r.position.set(2, 1, -1.5); armScene.add(r); }
+// 사용자 팔: 플레이어 오른팔(소매·커프·장갑)을 Blender에서 한 덩어리로 매끈하게 만든 고정 메시 (리깅 없음)
+// 모델 좌표: 손목 = 원점, 손 방향 = +Y, 위팔은 -Y 쪽으로 길게
+const ARM_S = 1.2;
+const armRoot = new THREE.Group(); armScene.add(armRoot); armRoot.visible = false;
+const userArm = armRoot;
+let uArm = null;
+const armState = { show: 0, hand: new V3(.2, -.3, -1.3), onAt: null, sx: -999, sy: -999 };
+// 사용자 손: 캐릭터 장갑과 다른 사람 손 (Blender 메타볼로 만든 매끈한 3D 손) — 편 손 / 쥔 손
+loadGLB('user_hand').then((gltf) => {
+  const g = new THREE.Group(), parts = {};
+  const list = []; gltf.scene.traverse((o) => { if (o.isMesh) list.push(o); });
+  for (const o of list) {
+    o.frustumCulled = false; plushify(o, false);   // 물빛 무늬 + 사용자 팔 조명으로 명암
+    o.material.color.set(0xf6d2b4); o.material.roughness = .6; o.material.sheen = .45; o.material.sheenColor = new THREE.Color(0xffe2d0);   // 살구색 (캐릭터 장갑보다 살짝 어둡게) o.material.sheenRoughness = .5;
+    o.material.clearcoat = .15; o.material.clearcoatRoughness = .6;
+    o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
+    g.add(o); parts[/Grip/.test(o.name) ? 'grip' : 'open'] = o;
+  }
+  if (parts.grip) parts.grip.visible = false;
+  g.scale.setScalar(ARM_S);
+  armRoot.add(g);
+  uArm = { g, parts, pivot: .88 * ARM_S, handOff: .035 * ARM_S };   // 어깨 회전 중심(손목에서 0.88), 손바닥 중심(손목에서 0.035)
+}).catch((e) => console.error(e));
+
+/* ───────────────────────── 물결(리플) — 손이 지나가면 물 표면이 출렁이며 화면이 굴절 ─────────────────────────
+   높이장 파동 시뮬레이션(핑퐁 렌더타깃) → 화면 복사본을 물결 기울기만큼 비틀어 다시 그림 */
+const ripple = (() => {
+  const SW = 256; let SH = Math.max(64, Math.round(SW * H / W));
+  const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+  let rtA = new THREE.WebGLRenderTarget(SW, SH, opt), rtB = new THREE.WebGLRenderTarget(SW, SH, opt);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), scn = new THREE.Scene(); scn.add(quad);
+  const vs = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+  const dropM = new THREE.ShaderMaterial({ uniforms: { tex: { value: null }, center: { value: new THREE.Vector2() }, radius: { value: .03 }, strength: { value: .02 }, asp: { value: 1 } }, vertexShader: vs,
+    fragmentShader: `uniform sampler2D tex; uniform vec2 center; uniform float radius, strength, asp; varying vec2 vUv;
+      void main(){ vec4 info = texture2D(tex, vUv); vec2 d = (vUv - center) * vec2(asp, 1.);
+        float drop = max(0., 1. - length(d) / radius); drop = .5 - cos(drop * 3.14159) * .5;
+        info.r += drop * strength; gl_FragColor = info; }` });
+  const stepM = new THREE.ShaderMaterial({ uniforms: { tex: { value: null }, delta: { value: new THREE.Vector2(1 / SW, 1 / SH) } }, vertexShader: vs,
+    fragmentShader: `uniform sampler2D tex; uniform vec2 delta; varying vec2 vUv;
+      void main(){ vec4 info = texture2D(tex, vUv);
+        float avg = (texture2D(tex, vUv - vec2(delta.x, 0.)).r + texture2D(tex, vUv + vec2(delta.x, 0.)).r + texture2D(tex, vUv - vec2(0., delta.y)).r + texture2D(tex, vUv + vec2(0., delta.y)).r) * .25;
+        info.g += (avg - info.r) * 2.;  info.g *= .985;  info.r += info.g;  info.r *= .994;   // 파동 전파 + 서서히 잦아듦
+        gl_FragColor = info; }` });
+  const compM = new THREE.ShaderMaterial({ uniforms: { scene: { value: null }, wave: { value: null }, delta: { value: new THREE.Vector2(1 / SW, 1 / SH) }, amt: { value: 1 } }, vertexShader: vs, depthTest: false, depthWrite: false,
+    fragmentShader: `uniform sampler2D scene, wave; uniform vec2 delta; uniform float amt; varying vec2 vUv;
+      void main(){
+        float hL = texture2D(wave, vUv - vec2(delta.x, 0.)).r, hR = texture2D(wave, vUv + vec2(delta.x, 0.)).r;
+        float hD = texture2D(wave, vUv - vec2(0., delta.y)).r, hU = texture2D(wave, vUv + vec2(0., delta.y)).r;
+        vec2 g = vec2(hR - hL, hU - hD);
+        vec3 n = normalize(vec3(-g * 20., 1.));
+        vec2 uv = vUv + n.xy * .036 * amt;                      // 물결 기울기만큼 굴절
+        vec3 c = texture2D(scene, uv).rgb;
+        float spec = pow(max(dot(n, normalize(vec3(-.4, .6, 1.))), 0.), 60.);
+        c += vec3(.55, .82, 1.) * (spec * .12 + clamp(dot(n.xy, vec2(-.5,.7)), 0., 1.) * .18) * amt;   // 물결 마루에 은은한 반짝임
+        gl_FragColor = vec4(c, 1.); }` });
+  const compScene = new THREE.Scene(); const compQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compM); compQuad.frustumCulled = false; compScene.add(compQuad);
+  const pass = (m) => { quad.material = m; m.uniforms.tex.value = rtA.texture; renderer.setRenderTarget(rtB); renderer.render(scn, cam); renderer.setRenderTarget(null); [rtA, rtB] = [rtB, rtA]; };
+  let last = null, acc = 0;
+  return {
+    resize() { SH = Math.max(64, Math.round(SW * H / W)); rtA.setSize(SW, SH); rtB.setSize(SW, SH); stepM.uniforms.delta.value.set(1 / SW, 1 / SH); compM.uniforms.delta.value.set(1 / SW, 1 / SH); },
+    drop(x, y, r, s) { dropM.uniforms.center.value.set(x, y); dropM.uniforms.radius.value = r; dropM.uniforms.strength.value = s; dropM.uniforms.asp.value = W / H; pass(dropM); },
+    // 손이 움직인 경로를 따라 물방울을 떨어뜨림 (빠를수록 강하게)
+    trail(px, py, dt) {
+      const x = px / W, y = 1 - py / H;
+      if (last) { const dx = (x - last[0]) * W / H, dy = y - last[1], d = Math.hypot(dx, dy);
+        if (d > .004) { const n = Math.min(6, Math.ceil(d / .02));
+          for (let i = 1; i <= n; i++) { const t = i / n; this.drop(last[0] + (x - last[0]) * t, last[1] + (y - last[1]) * t, .04, Math.min(.042, .016 + d * .38) / Math.sqrt(n)); } } }
+      last = [x, y];
+    },
+    reset() { last = null; },
+    step(dt) { acc += dt; let k = 0; while (acc > 1 / 60 && k < 3) { pass(stepM); acc -= 1 / 60; k++; } if (acc > .1) acc = 0; },
+    composite(src, amt) { compM.uniforms.scene.value = src; compM.uniforms.wave.value = rtA.texture; compM.uniforms.amt.value = amt; renderer.render(compScene, cam); },
+  };
+})();
+
+const rippleSrc = { value: new THREE.FramebufferTexture(Math.max(1, innerWidth), Math.max(1, innerHeight)) };
+
+/* ───────────────────────── 레이아웃 ───────────────────────── */
+const CHAR = { headY: .80, dist: 2.7, screenX: .83, camY: .72, lift: .80, lookY: .64 };
+function layout() {
+  W = innerWidth; H = innerHeight;
+  const big = W * H * devicePixelRatio * devicePixelRatio > 3.2e6;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, big ? 1.5 : 2));
+  renderer.setSize(W, H, false);
+  const asp = W / H;
+  for (const c of [bgCam, charCam, armCam]) { c.aspect = asp; c.updateProjectionMatrix(); }
+  bgMat.uniforms.uRes.value.set(W, H); terrainU.uRes.value.set(W, H);
+  snowMat.uniforms.uPx.value = H * renderer.getPixelRatio(); bubbleMat.uniforms.uPx.value = H * renderer.getPixelRatio();
+  // 캐릭터: 화면 오른쪽, 상체 클로즈업 (세로 화면이면 살짝 멀리)
+  const dist = CHAR.dist * (asp < 1.2 ? 1.25 : 1);
+  const halfH = Math.tan(THREE.MathUtils.degToRad(charCam.fov / 2)) * dist, halfW = halfH * asp;
+  const sx = asp < 1.2 ? .62 : asp < 1.6 ? .80 : CHAR.screenX;
+  // 카메라를 위로 올리고 아래를 내려다봄 → 캐릭터가 아래에서 위로 팔을 뻗는 구도
+  charCam.position.set(-(sx - .5) * 2 * halfW, CHAR.camY + CHAR.lift, dist);
+  charCam.lookAt(charCam.position.x, CHAR.lookY, 0);
+  CHAR.camBase = charCam.position.clone();
+  // 로고: 왼쪽, 세로 중앙보다 살짝 위
+  uiCam.aspect = asp; uiCam.updateProjectionMatrix();
+  { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); screenRes.copy(v);
+    if (screenU.value.image.width !== v.x || screenU.value.image.height !== v.y) { screenU.value.dispose(); screenU.value = new THREE.FramebufferTexture(v.x, v.y); }
+    if (rippleSrc.value.image.width !== v.x || rippleSrc.value.image.height !== v.y) { rippleSrc.value.dispose(); rippleSrc.value = new THREE.FramebufferTexture(v.x, v.y); } }
+  if (typeof ripple !== 'undefined') ripple.resize();
+  const lw = Math.min(W * (asp < 1.6 ? .25 : .27), H * .48 * logoAspect, 560);
+  logoBase.w = lw; logoBase.x = W * (asp < 1.2 ? .5 : asp < 1.6 ? .26 : .27); logoBase.y = H * (asp < 1.2 ? .80 : .585);
+  logoBase.wpp = 2 * Math.tan(THREE.MathUtils.degToRad(uiCam.fov / 2)) * uiCam.position.z / H;   // 화면 1px당 월드 길이
+  logo.scale.setScalar(lw * logoBase.wpp);
+  logoShadowMesh.scale.set(lw * logoBase.wpp * 1.08, lw * logoBase.wpp / logoAspect * 1.12, 1);
+}
+addEventListener('resize', layout);
+layout();
+
+/* ───────────────────────── 입력 ───────────────────────── */
+const interact = { hover: 0, hoverTarget: 0, grab: 0, grabT: -1, handScreen: new THREE.Vector2(-999, -999), hitR: 80 };
+function setPtr(e) {
+  ptr.x = e.clientX; ptr.y = e.clientY;
+  ptr.nx = (ptr.x / W) * 2 - 1; ptr.ny = -((ptr.y / H) * 2 - 1);
+}
+addEventListener('pointermove', (e) => {
+  setPtr(e);
+  if (e.pointerType === 'mouse') { if (!ptr.mouse) { ptr.mouse = true; document.body.classList.add('mouse'); } ptr.seen = true; }
+}, { passive: true });
+addEventListener('pointerdown', (e) => {
+  setPtr(e);
+  if (e.pointerType !== 'mouse') { ptr.mouse = false; document.body.classList.remove('mouse'); }
+  else ptr.seen = true;
+  tryGrab();
+});
+addEventListener('pointerleave', () => { ptr.seen = ptr.mouse ? ptr.seen : false; });
+document.addEventListener('mouseleave', () => { ptr.out = true; });
+document.addEventListener('mouseenter', () => { ptr.out = false; });
+
+// ── 손을 움직일 때 나는 물 소리 (제공받은 "touching the water" 음원을 반복 재생, 손의 속도에 따라 커져요) ──
+const waterSfx = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return { update() {} };
+  let ctx = null, gain = null, src = null, lv = 0, lx = null, ly = null, started = false;
+  function init() {
+    if (ctx) return; ctx = new AC();
+    gain = ctx.createGain(); gain.gain.value = 0; gain.connect(ctx.destination);
+    fetch('hand_water.mp3').then(r => r.arrayBuffer()).then(ab => new Promise((a, b) => ctx.decodeAudioData(ab, a, b))).then(buf => {
+      src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(gain); src.start(0, Math.random() * Math.max(1, buf.duration - 1)); started = true;
+    }).catch(() => {});
+  }
+  const wake = () => { init(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { passive: true });
+  return {
+    update(dt, on, x, y) {
+      if (!ctx || ctx.state !== 'running' || !started) { lx = x; ly = y; return; }
+      let sp = 0; if (on && lx != null) sp = Math.hypot(x - lx, y - ly) / Math.max(dt, .001); lx = x; ly = y;
+      const want = on ? Math.pow(Math.min(1, sp / 1000), .8) : 0;
+      lv += (want - lv) * (1 - Math.exp(-dt * (want > lv ? 8 : 3)));              // 빠르게 올라가고 천천히 잦아듦
+      const t = ctx.currentTime;
+      gain.gain.setTargetAtTime(lv * .7, t, .06); src.playbackRate.setTargetAtTime(.95 + lv * .15, t, .1);
+    }
+  };
+})();
+
+// ── 손잡고 심해로 내려갈 때: 게임의 수영 효과음(swim.mp3)을 같은 방식으로 — 출발할 때 한 번, 이후 2초쯤마다 반복 ──
+const descSfx = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return { update() {} };
+  let ctx = null, out = null, buf = null, next = 0, was = false;
+  function init() {
+    if (ctx) return; ctx = new AC(); out = ctx.createGain(); out.connect(ctx.destination);
+    fetch('swim.mp3').then(r => r.arrayBuffer()).then(ab => new Promise((a, b) => ctx.decodeAudioData(ab, a, b))).then(b => { buf = b; }).catch(() => {});
+  }
+  const wake = () => { init(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, wake, { passive: true, capture: true });
+  function shot() {
+    const t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain(), d = buf.duration, v = .34;
+    s.buffer = buf; s.playbackRate.value = .97 + Math.random() * .06;
+    const L = d / s.playbackRate.value;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .12); g.gain.setValueAtTime(v, t + Math.max(.2, L - .6)); g.gain.linearRampToValueAtTime(0, t + L);
+    s.connect(g).connect(out); s.start(t);
+  }
+  return {
+    update(on) {
+      if (!ctx || ctx.state !== 'running' || !buf) return;
+      const now = ctx.currentTime;
+      if (on && (!was || now >= next)) { shot(); next = now + 2.1 + Math.random() * .4; }
+      was = on;
+    }
+  };
+})();
+
+function nearHand() {
+  const dx = ptr.x - interact.handScreen.x, dy = ptr.y - interact.handScreen.y;
+  return Math.hypot(dx, dy) < interact.hitR;
+}
+function tryGrab() {
+  if (!charReady || interact.grabT >= 0) return;   // 중복 입력 방지
+  if (!nearHand()) return;
+  interact.grabT = 0;
+}
+
+/* ───────────────────────── 루프 ───────────────────────── */
+const tmpV = new V3(), tmpV2 = new V3(), camDir = new V3();
+let ARM_ROLL = 0;
+const DESC_DUR = 8.5;   // 하강 5초 + 서서히 암전 3.5초   // 손잡은 뒤 심해로 내려가는 시간(초)
+const desc = { t: -1, D: 0, rise: 0, swim: null };
+const armOverlays = [];
+const HEAD_AIM = .85;   // 1이면 정확히 정면 응시, 낮출수록 몸 방향을 따름
+let headBindInv = new Q();
+let HEAD_UP = -.16;   // 음수 = 사용자 쪽으로 고개를 앞으로 숙임
+let BODY_BACK = .611;   // 35°   // 몸을 뒤로 눕혀 머리가 바다(위·뒤)쪽으로   // 머리를 들어 위쪽(사용자)을 올려다봄
+const HAND_S = 1;
+const eul = new THREE.Euler();
+let shineClock = 2.2, blinkClock = 2.5, blinkT = -1;
+const ease = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const spring = (s, target, k, d, dt) => { s.v += (target - s.p) * k * dt; s.v *= Math.exp(-d * dt); s.p += s.v * dt; return s.p; };
+const spX = { p: 0, v: 0 }, spY = { p: 0, v: 0 }, spLX = { p: 0, v: 0 }, spLY = { p: 0, v: 0 };
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 1 / 20), t = clock.elapsedTime;
+  const amp = reduce ? .4 : 1;
+
+  // 입력 → 패럴랙스 값 (터치 기기는 아주 느린 자동 흐름)
+  let tx = ptr.nx, ty = ptr.ny;
+  if (interact.grabT >= 0) { if (!interact.frozen) interact.frozen = [tx, ty]; [tx, ty] = interact.frozen; }   // 손을 잡은 뒤엔 마우스 움직임에 흔들리지 않음
+  if (!ptr.mouse) { tx = Math.sin(t * .23) * .25; ty = Math.sin(t * .31) * .15; }
+  const px = spring(spX, tx, 9, 4.2, dt), py = spring(spY, ty, 9, 4.2, dt);   // 캐릭터: 물속처럼 살짝 늦게
+  const lx = spring(spLX, tx, 11, 4.6, dt), ly = spring(spLY, ty, 11, 4.6, dt); // 로고
+
+  // ── 배경 (고정, 시간만 흐름)
+  // ── 하강 진행도 (0 → 1)
+  if (desc.t >= 0) desc.t += dt;
+  descSfx.update(desc.t >= 0 && desc.t < DESC_DUR - .5);
+  const D = desc.t < 0 ? 0 : Math.min(1, desc.t / DESC_DUR), De = THREE.MathUtils.smootherstep(D, 0, 1);
+  const prevD = desc.D; desc.D = D;
+  const sinkV = desc.t < 0 ? 0 : (.25 + 2.2 * Math.sin(Math.min(1, D * 1.25) * Math.PI * .5)) * (1 - THREE.MathUtils.smoothstep(D, .85, 1) * .6);   // 아래로 내려가는 속도
+  desc.rise += sinkV * dt;
+  bgMat.uniforms.uDepth.value = De; terrainU.uDepth.value = De;
+  snowMat.uniforms.uRise.value = desc.rise * .35; bubbleMat.uniforms.uRise.value = desc.rise * .5;
+  snowMat.uniforms.uFwd.value = desc.rise * 1.6; bubbleMat.uniforms.uFwd.value = desc.rise * 1.6;
+  charUniforms.uCaustic.value = 1 - THREE.MathUtils.smoothstep(D, .05, .6);
+  { const fe = document.getElementById('fade'); if (desc.t > 5) { fe.style.transition = 'none'; fe.style.background = '#000'; fe.style.opacity = THREE.MathUtils.smootherstep(desc.t, 5, DESC_DUR).toFixed(3); } }   // 5초 내려간 뒤 화면 전체 서서히 페이드아웃
+  if (desc.t >= DESC_DUR && !desc.done) { desc.done = true; if (window.onOpeningDone) window.onOpeningDone(); else if (parent !== window) parent.postMessage({ kkorolok: 'openingDone' }, '*'); }
+  bgMat.uniforms.uTime.value = t; snowMat.uniforms.uTime.value = t; bubbleMat.uniforms.uTime.value = t;
+  for (const j of jellies) {
+    j.mixer.update(dt);
+    if (j.big) {
+      // 큰 해파리: 평소엔 완전히 숨어서 대기하다가, 무작위 간격으로 화면 한쪽 가장자리에서 나타나
+      // 반대쪽으로 한 번 가로질러 지나간 뒤 다시 숨는다 — 상시 루프 대신 "가끔" 지나가는 느낌.
+      const b = j.big;
+      b.t += dt;
+      const zz = -j.g.position.z, hh = Math.tan(THREE.MathUtils.degToRad(22.5)) * zz, hw = hh * bgCam.aspect;
+      if (b.phase === 'wait') {
+        for (const m of j.mats) m.opacity = 0;
+        j.halo.material.opacity = 0; j.core.material.opacity = 0;
+        if (b.t >= b.waitFor) {
+          b.phase = 'cross'; b.t = 0;
+          const dir = Math.random() < .5 ? 1 : -1;                      // 왼→오 / 오→왼 번갈아 무작위
+          j.g.position.x = dir > 0 ? -hw - j.cfg.s * 1.6 : hw + j.cfg.s * 1.6;
+          j.g.position.y = (Math.random() * 2 - 1) * hh * .4 + .15;
+          j.drift = Math.abs(j.cfg.drift) * dir;
+        }
+      } else {
+        const up = tmpV.set(0, 1, 0).applyEuler(j.g.rotation);
+        const cyc = ((t * j.cfg.speed + j.phase) % 2.8) / 2.8, thrust = cyc < .3 ? 1 : 0;
+        j.vel = (j.vel || 0) + (thrust * .16 - (j.vel || 0) * 1.6) * dt;
+        j.g.position.addScaledVector(up, (j.vel + .018) * dt);
+        j.g.position.x += j.drift * dt;
+        j.g.rotation.z = j.cfg.tilt + Math.sin(t * .2 + j.phase) * .08;
+        j.g.rotation.y += dt * .05;
+        const edge = Math.min(1, b.t / 1.4);                             // 들어올 때 서서히 나타남
+        const dist = Math.abs(j.g.position.x), leaving = Math.max(0, 1 - (hw + j.cfg.s * 1.6 - dist) / (j.cfg.s * 2.2));   // 나갈 때 서서히 사라짐
+        const fog = Math.max(0, edge - leaving) * (1 - De);
+        for (const m of j.mats) m.opacity = m.userData.baseOpacity * fog;
+        const glow = .75 + .25 * Math.sin(t * 1.7 * j.cfg.speed + j.phase * 3) + thrust * .15;
+        j.halo.material.opacity = .42 * fog * glow; j.core.material.opacity = .38 * fog * glow;
+        if (dist > hw + j.cfg.s * 1.8) { b.phase = 'wait'; b.t = 0; b.waitFor = 14 + Math.random() * 16; }   // 다시 숨어서 다음 번까지 한참 대기
+      }
+      continue;
+    }
+    // 애니메이션 주기 안에서 수축할 때 살짝 밀려 올라가는 추진감
+    const cyc = ((t * j.cfg.speed + j.phase) % 2.8) / 2.8;
+    const thrust = cyc < .3 ? 1 : 0;
+    j.vel = (j.vel || 0) + (thrust * .16 - (j.vel || 0) * 1.6) * dt;
+    const up = tmpV.set(0, 1, 0).applyEuler(j.g.rotation);
+    j.g.position.addScaledVector(up, (j.vel + .018) * dt * (j.cfg.near ? 1.6 : 1));
+    j.g.position.x += j.drift * dt;
+    j.g.position.y += sinkV * dt * .35;
+    j.g.position.z += sinkV * dt * 1.4; if (j.g.position.z > -1.2) { j.g.position.z -= 16; }
+    j.g.rotation.z = j.cfg.tilt + Math.sin(t * .2 + j.phase) * .08;
+    j.g.rotation.y += dt * .05;
+    const zz = -j.g.position.z, hh = Math.tan(THREE.MathUtils.degToRad(22.5)) * zz, hw = hh * bgCam.aspect;
+    if (j.g.position.y > hh + 2 * j.cfg.s) { j.g.position.y = -hh - 4 * j.cfg.s; j.g.position.x = (Math.random() * 2 - 1) * hw * .8; }
+    if (j.g.position.x > hw + 1.5) j.g.position.x = -hw - 1; if (j.g.position.x < -hw - 1.5) j.g.position.x = hw + 1;
+    const fog = Math.min(1, Math.exp(-(zz - 3) * .085) * 1.05) * (j.cfg.near ? .6 : 1);
+    for (const m of j.mats) m.opacity = m.userData.baseOpacity * fog * (1 - De);
+    const glow = .75 + .25 * Math.sin(t * 1.7 * j.cfg.speed + j.phase * 3) + thrust * .15;   // 맥동하는 발광
+    j.halo.material.opacity = .42 * fog * glow; j.core.material.opacity = .38 * fog * glow;
+  }
+
+  // ── 캐릭터
+  if (charReady) {
+    charUniforms.uTime.value = t;
+    for (const n in restQ) bones[n].quaternion.copy(restQ[n]);
+    if (desc.swim) desc.swim.setEffectiveWeight(THREE.MathUtils.smoothstep(D, 0, .18));
+    mixer.update(dt);
+    if (D > 0) for (const n in restL) bones[n].quaternion.copy(restL[n]);   // 잡은 팔은 수영 모션 없이 뒤로 뻗기만
+    // 패럴랙스: 배경은 그대로, 캐릭터만 마우스를 따라 이동
+    rig.position.set(px * .045 * amp, py * .028 * amp, 0);
+    rig.rotation.y = px * .05 * amp;
+    holder.position.y = Math.sin(t * .9) * .018 * amp;           // 둥실둥실
+    sun.intensity = 2.5 * (1 - .75 * De);
+    holder.rotation.set(Math.sin(t * .7) * .012, THREE.MathUtils.lerp(-1.055, -2.95, THREE.MathUtils.smootherstep(D, 0, .4)) + Math.sin(t * .45) * .02, Math.sin(t * .8 + 1) * .015);
+    { // 위의 사용자를 향해 상체를 살짝 뒤로 젖혀 올려다보는 역동적인 자세
+      const toC = charCam.position.clone(); toC.y = 0; toC.normalize();
+      const ax = new V3().crossVectors(toC, new V3(0, 1, 0)).normalize();
+      holder.quaternion.premultiply(_q.setFromAxisAngle(ax, THREE.MathUtils.lerp(BODY_BACK, .55, THREE.MathUtils.smootherstep(D, 0, .45)) + Math.sin(t * .6) * .015 * amp)); }   // 하강 시 앞으로 숙여 헤엄
+    // 손잡기 진행
+    let g = 0;
+    if (interact.grabT >= 0) {
+      interact.grabT += dt;
+      g = THREE.MathUtils.smoothstep(interact.grabT, 0, .45);
+      if (interact.grabT > .7 && desc.t < 0) desc.t = 0;   // 손을 잡은 채로 하강 시작
+    }
+    interact.grab = g;
+    // 카메라는 손잡을 때만 아주 가볍게 반응
+    charCam.position.copy(CHAR.camBase); charCam.position.z -= g * .06; charCam.position.x += g * .015;
+
+    holder.updateMatrixWorld(true);
+    if (bones.CC_Base_Head) bones.CC_Base_Head.getWorldPosition(charUniforms.uShadeC.value);   // 명암 기준점 = 머리 중심
+    // 머리: 사용자를 바라보도록 (몸은 3/4, 얼굴은 정면 쪽으로)
+    const head = bones.CC_Base_Head, neck = bones.CC_Base_NeckTwist01;
+    // 목은 돌리지 않음 (후드 아랫단이 비틀려 찌그러지는 것 방지)
+    if (head) {
+      // 얼굴이 사용자(카메라)를 바라보도록 머리를 조준 (몸 자세와 상관없이 시선 고정)
+      head.getWorldQuaternion(_q2);
+      const fwd = new V3(0, 0, 1).applyQuaternion(_q2.clone().multiply(headBindInv)).normalize();
+      const hp0 = head.getWorldPosition(new V3());
+      const aimP = charCam.position.clone().add(new V3(px * .15, py * .1, 0));
+      const want = aimP.sub(hp0).normalize();
+      _q.setFromUnitVectors(fwd, want); _q.copy(_qi.identity().slerp(_q, HEAD_AIM * (1 - THREE.MathUtils.smootherstep(D, .02, .3))));   // 하강 중엔 앞을 봄
+      // 미세한 끄덕임·갸웃
+      _q.premultiply(new Q().setFromEuler(eul.set(Math.sin(t * .6) * .012, 0, Math.sin(t * .5) * .025)));
+      _q2.premultiply(_q); head.parent.getWorldQuaternion(_q).invert(); head.quaternion.copy(_q.multiply(_q2)); head.updateMatrixWorld(true);
+    }
+
+    // 캐릭터 왼팔: 카메라(사용자) 쪽으로 뻗기
+    const S = bones.CC_Base_L_Upperarm.getWorldPosition(new V3());
+    camDir.copy(charCam.position).sub(S).normalize();
+    const reach = (armLen.L1 + armLen.L2);
+    const sideL = new V3(1, 0, 0).applyQuaternion(holder.getWorldQuaternion(new Q()));
+    const camLeft = new V3(-1, 0, 0).applyQuaternion(charCam.quaternion);
+    const reachDir = camDir.clone().multiplyScalar(.9).addScaledVector(sideL, .30).addScaledVector(camLeft, .22).add(new V3(0, -.04, 0)).normalize();   // 화면 중앙 쪽으로
+    const tgtL = S.clone().addScaledVector(reachDir, reach * (.99));
+    tgtL.y += Math.sin(t * 1.1) * .006 * amp; tgtL.z += Math.sin(t * .8) * .006 * amp;
+    // 사용자 손이 다가오면 캐릭터가 그 손을 잡으러 팔을 뻗음
+    let want = 0;
+    if (ptr.mouse && armState.show > .5 && armState.sx > -900) {
+      const d = Math.hypot(armState.sx - interact.handScreen.x, armState.sy - interact.handScreen.y);
+      want = 1 - THREE.MathUtils.smoothstep(d, interact.hitR * 1.1, interact.hitR * 3.6);
+    }
+    interact.reach = (interact.reach || 0) + (Math.max(want, interact.grab) - (interact.reach || 0)) * Math.min(1, dt * 5);
+    if (interact.reach > .001) {
+      const ndc = new V3((armState.sx / W) * 2 - 1, -((armState.sy / H) * 2 - 1), .5).unproject(charCam).sub(charCam.position).normalize();
+      const at = charCam.position.clone().addScaledVector(ndc, charCam.position.distanceTo(tgtL) * .92);
+      const off = at.sub(tgtL); off.clampLength(0, reach * .45);
+      tgtL.addScaledVector(off, ease(interact.reach) * (1 - De));
+    }
+    if (D > 0) {   // 하강 중: 손잡은 팔을 뒤의 사용자 쪽으로 뻗음 (팔꿈치는 살짝 굽힘)
+      const fwdL = new V3(0, 0, 1).applyQuaternion(holder.getWorldQuaternion(new Q()));
+      const back = sideL.clone().multiplyScalar(1.0).addScaledVector(fwdL, -.55).add(new V3(0, -.35, 0)).normalize();   // 몸 바깥으로 벌리고 살짝 뒤로
+      tgtL.lerp(S.clone().addScaledVector(back, reach * .96), THREE.MathUtils.smootherstep(D, 0, .3));
+    }
+    ik('L', tgtL, tmpV2.set(0, -1, 0).addScaledVector(sideL, .4), 1);
+    // 손을 잡을 때 손목이 살짝 감기도록
+    const lh = bones.CC_Base_L_Hand;
+    if (lh) rotateWorld(lh, eul.set(.1 * g, 0, -.25 * g - .1 * interact.hover), 1);
+
+    // 캐릭터 오른팔: 몸 옆에 편하게
+    const SR = bones.CC_Base_R_Upperarm.getWorldPosition(new V3());
+    const sideR = new V3(-1, 0, 0).applyQuaternion(holder.getWorldQuaternion(new Q()));
+    // 어깨에서 비스듬히 아래·바깥으로 거의 곧게 벌린 팔 (팔꿈치는 아주 살짝만 굽힘)
+    const fwdB = new V3(0, 0, 1).applyQuaternion(holder.getWorldQuaternion(new Q()));
+    const dirR = new V3(0, -1, 0).addScaledVector(sideR, .78 + Math.sin(t * .9) * .04 * amp).addScaledVector(fwdB, .12).normalize();
+    const tgtR = SR.clone().addScaledVector(dirR, reach * 1.2);   // 끝까지 펴서 팔꿈치 꺾임 없음
+    ik('R', tgtR, tmpV2.copy(fwdB).multiplyScalar(-1).add(new V3(0, -.3, 0)), 1 - THREE.MathUtils.smoothstep(D, 0, .25));
+
+    // 눈 깜빡임
+    blinkClock -= dt;
+    if (blinkClock <= 0) { blinkT = 0; blinkClock = 2.4 + Math.random() * 3.2; if (Math.random() < .2) blinkClock = .35; }
+    if (blinkT >= 0) { blinkT += dt; const b = blinkT / .16; charUniforms.uBlink.value = b < 1 ? Math.sin(b * Math.PI) : 0; if (b >= 1) blinkT = -1; }
+
+    // 왼손의 화면 좌표 (손잡기 판정 범위는 실제보다 넉넉하게)
+    const hp = (bones.CC_Base_L_Hand).getWorldPosition(new V3());
+    const hand2 = hp.clone().add(new V3(0, 0, 0)).project(charCam);
+    interact.handScreen.set((hand2.x * .5 + .5) * W, (-hand2.y * .5 + .5) * H);
+    interact.hitR = Math.max(70, H * .11);
+    interact.handWorld = hp;
+  }
+
+  // hover 판정
+  const hv = (charReady && (ptr.mouse ? (ptr.seen && !ptr.out) : false) && (nearHand() || Math.hypot(armState.sx - interact.handScreen.x, armState.sy - interact.handScreen.y) < interact.hitR)) ? 1 : 0;
+  interact.hover += (Math.max(hv, interact.grab) - interact.hover) * Math.min(1, dt * 7);
+
+  // ── 로고: 패럴랙스 + 둥실 + 기울기 + 광택
+  const Dl = Math.pow(THREE.MathUtils.smoothstep(D, 0, .5), 1.6);   // 처음엔 천천히, 가까워질수록 빠르게
+  logoUniforms.uIn.value = THREE.MathUtils.smoothstep(t, .4, 2.0) * (1 - THREE.MathUtils.smoothstep(Dl, .82, 1));
+  const bob = Math.sin(t * 1.05) * H * .008 * amp, sway = Math.sin(t * .62) * .03 * amp;
+  const lpx = logoBase.x + lx * W * .014 * amp - Dl * W * .06, lpy = logoBase.y + bob + ly * H * .016 * amp + Dl * H * .10;
+  logoGroup.position.set((lpx - W / 2) * logoBase.wpp, (lpy - H / 2) * logoBase.wpp, 0);
+  // 입체감: 마우스 쪽으로 앞면이 살짝 돌아가고, 물속에서 천천히 흔들림
+  logoGroup.rotation.set(-ly * .16 * amp + Dl * .25, lx * .22 * amp - Dl * .35, sway * .5 - lx * .015 * amp);
+  logoGroup.position.z = Dl * 9.3;   // 카메라 바로 앞까지 다가와 커지며 스쳐감
+  // 꼬·로·록이 각자 다른 박자로 둥실거리고 기울어짐
+  logoPieces.forEach((pc, k) => {
+    const ph = k * 2.1 + .7, base = pc.userData.base;
+    pc.position.set(base.x + Math.sin(t * .8 + ph) * .006 * amp,
+                    base.y + Math.sin(t * (1.1 + k * .17) + ph) * .028 * amp,
+                    Math.sin(t * .6 + ph) * .03 * amp);
+    pc.rotation.set(Math.sin(t * (.9 + k * .13) + ph) * .14 * amp - ly * .10 * amp,
+                    Math.sin(t * (.7 + k * .11) + ph * 1.3) * .26 * amp + lx * (.12 + k * .05) * amp,
+                    Math.sin(t * (1.0 + k * .2) + ph) * .07 * amp);
+    const br = 1 + Math.sin(t * 1.6 + ph) * .02 * amp;
+    pc.scale.set(br, 2 - br, 1 + (br - 1) * 2);
+  });
+
+  // ── 사용자의 팔 (고정된 한 덩어리 — 어깨를 축으로 커서 쪽을 향함)
+  const armOn = (ptr.mouse && ptr.seen && !ptr.out) || interact.grabT >= 0;   // 손을 잡은 뒤엔 마우스가 화면 밖이어도 계속 잡고 있음
+  if (armOn && armState.onAt == null) armState.onAt = t;
+  if (!armOn) armState.onAt = null;
+  armState.show = armOn ? THREE.MathUtils.smootherstep(t, armState.onAt, armState.onAt + .8) : Math.max(0, armState.show - dt * 3);
+  userArm.visible = armState.show > .01 && !!uArm;
+  waterSfx.update(dt, armState.show > .3, ptr.x, ptr.y);
+  if (userArm.visible) {
+    let cx = ptr.x, cy = ptr.y;
+    if (interact.grab > 0 && interact.handScreen.x > -900) {
+      cx = THREE.MathUtils.lerp(cx, interact.handScreen.x, ease(interact.grab));
+      cy = THREE.MathUtils.lerp(cy, interact.handScreen.y, ease(interact.grab));
+    }
+    // 손이 갈 수 있는 한계: 화면 오른쪽 아래 기준점에서 화면 중앙까지 (중앙을 넘어가지 않음)
+    { const ax = W * .82, ay = H * 1.1, maxR = Math.hypot(W * .5 - ax, H * .5 - ay) * .7;   // 덜 뻗도록
+      let dx = cx - ax, dy = cy - ay; const dl = Math.hypot(dx, dy);
+      if (dl > maxR) { dx *= maxR / dl; dy *= maxR / dl; }
+      cx = ax + dx; cy = ay + dy; }
+    const Sh = new V3(.30, -1.05 - (1 - armState.show) * .8, -.85);   // 어깨를 덜 오른쪽에 둬서 팔·손이 더 세워짐          // 화면 오른쪽 아래 바깥
+    const R = uArm.pivot + uArm.handOff;
+    const ray = new V3((cx / W) * 2 - 1, -((cy / H) * 2 - 1), .5).unproject(armCam).sub(armCam.position).normalize();
+    const bq = ray.dot(Sh), disc = bq * bq - Sh.lengthSq() + R * R;
+    let target;
+    if (disc >= 0) target = ray.clone().multiplyScalar(bq + Math.sqrt(disc));
+    else { const cp = ray.clone().multiplyScalar(Math.max(bq, 1.2)); target = Sh.clone().add(cp.sub(Sh).setLength(R)); }
+    armState.hand.lerp(target, 1 - Math.exp(-dt * 16));
+    const Hc = armState.hand, dir = Hc.clone().sub(Sh).normalize();
+    { const sp = Hc.clone().project(armCam); armState.sx = (sp.x * .5 + .5) * W; armState.sy = (-sp.y * .5 + .5) * H; }
+    const g = uArm.g;
+    { // 손등(+Z)이 카메라를 향하도록 기저 구성
+      const toCam = Hc.clone().multiplyScalar(-1).normalize();
+      const zAx = toCam.addScaledVector(dir, -toCam.dot(dir)).normalize();
+      zAx.applyAxisAngle(dir, -.05 + Math.sin(t * 1.3) * .04);       // 손을 살짝 오른쪽으로 돌림
+      const xAx = new V3().crossVectors(dir, zAx).normalize();
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAx, dir, zAx)); }
+    if (uArm.parts.grip) { const gr = interact.grab > .35; uArm.parts.grip.visible = gr; uArm.parts.open.visible = !gr; }   // 손을 잡으면 꼭 쥠
+    g.position.copy(Hc).addScaledVector(dir, -uArm.handOff);
+    const open = interact.hover * (1 - interact.grab);
+    const thin = 1;   // 하강 중엔 팔이 앞으로 길게 뻗어 가늘어 보이게
+    g.scale.set(ARM_S * (1 + .04 * open), ARM_S, ARM_S);
+  }
+
+  // ── 렌더 (배경 → 캐릭터 → 로고 → 사용자 팔)
+  renderer.clear();
+  renderer.render(bgScene, bgCam);
+  renderer.clearDepth(); renderer.render(charScene, charCam);
+  logoShadowMesh.position.set(logoGroup.position.x + .015, logoGroup.position.y - .035, -.5);
+  renderer.clearDepth(); renderer.render(logoShadowScene, uiCam);
+  renderer.copyFramebufferToTexture(new THREE.Vector2(0, 0), screenU.value);
+  renderer.clearDepth(); renderer.render(uiScene, uiCam);
+  // 물결: 손(커서)이 움직인 경로에 파동을 만들고, 바닷속 화면을 그만큼 굴절시켜 다시 그림
+  if (userArm.visible && armState.sx > -900 && desc.t < 0) ripple.trail(armState.sx, armState.sy, dt); else ripple.reset();
+  ripple.step(dt);
+  renderer.copyFramebufferToTexture(new THREE.Vector2(0, 0), rippleSrc.value);
+  ripple.composite(rippleSrc.value, 1);
+  if (userArm.visible) { renderer.clearDepth(); renderer.render(armScene, armCam); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// 로고만 단색 배경 위에 렌더해 이미지로 돌려줌 (PNG 추출용)
+window.__logoShot = (hex) => {
+  logoUniforms.uIn.value = 1; logoGroup.rotation.set(0, 0, 0); logoGroup.scale.set(1, 1, 1);
+  logoPieces.forEach((pc) => { pc.position.copy(pc.userData.base); pc.rotation.set(0, 0, 0); pc.scale.set(1, 1, 1); });
+  logoGroup.position.set(0, 0, 0); logo.scale.setScalar(Math.min(W * .8, H * .8 * logoAspect) * logoBase.wpp);
+  renderer.setClearColor(hex, 1); renderer.clear();
+  renderer.copyFramebufferToTexture(new THREE.Vector2(0, 0), screenU.value);
+  renderer.clearDepth(); renderer.render(uiScene, uiCam);
+  return renderer.domElement.toDataURL('image/png');
+};
+</script>
+
+
+<script>/* first tap/key inside this frame: tell the page wrapper so it can start the music */(function(){if(parent===window)return;var d=0;function f(){if(d)return;d=1;try{parent.postMessage({kkorolok:'gesture'},'*')}catch(e){}}['pointerdown','keydown','touchstart'].forEach(function(e){addEventListener(e,f,{passive:true,capture:true})})})();</script></body>
+</html>
